@@ -1,4 +1,4 @@
-// Filtros duros: uso, eléctrica, presupuesto (+ tolerancia), stock y que exista talla.
+// Filtros duros: uso, eléctrica, presupuesto (hasta el margen de «Si estiras un poco»), stock y que exista talla.
 import type { Bike } from "../catalog/types";
 import { BUDGET, USES, type Answers } from "./questions";
 import { fitSize, type SizeFit } from "./sizing";
@@ -14,7 +14,9 @@ export function matchesElectric(bike: Bike, electrica: Answers["electrica"]) {
   return electrica === "igual" || bike.electric === (electrica === "si");
 }
 
-export const budgetLimit = (presupuesto: number) => presupuesto * (1 + BUDGET.tolerance);
+/** Lo máximo que puede costar «Si estiras un poco» (€): +10 % o +500 €, lo que sea menor */
+export const budgetLimit = (presupuesto: number) =>
+  presupuesto + Math.min(presupuesto * BUDGET.stretchPct, BUDGET.stretchMaxEur);
 
 export function filterCandidates(bikes: Bike[], a: Answers): Candidate[] {
   const limitCents = budgetLimit(a.presupuesto) * 100;
@@ -40,7 +42,8 @@ export function funnelCounts(bikes: Bike[], a: Partial<Answers>) {
     counts.electrica = list.length;
   }
   if (a.presupuesto) {
-    list = list.filter((b) => b.priceCents <= budgetLimit(a.presupuesto!) * 100);
+    // El contador cuenta lo que cabe en el presupuesto (100 %); lo de «Si estiras un poco» es aparte
+    list = list.filter((b) => b.priceCents <= a.presupuesto! * 100);
     counts.presupuesto = list.length;
   }
   if (a.uso) {

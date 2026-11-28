@@ -54,8 +54,11 @@ export const PRIORITIES = {
 export type PriorityKey = keyof typeof PRIORITIES;
 
 export const MAX_PRIORITIES = 2;
-/** Presupuesto solo para la bici (en el futuro, accesorios aparte) */
-export const BUDGET = { min: 200, max: 15000, step: 100, tolerance: 0.1 } as const;
+/**
+ * Presupuesto solo para la bici (en el futuro, accesorios aparte: bundles). Las recomendaciones usan hasta el 100 %;
+ * solo «Si estiras un poco» puede pasarse, como mucho un 10 % o 500 €, lo que sea menor.
+ */
+export const BUDGET = { min: 200, max: 15000, step: 100, stretchPct: 0.1, stretchMaxEur: 500 } as const;
 export const HEIGHT = { min: 90, max: 215 } as const;
 /** Entrepierna: opcional, solo para avanzado y experto */
 export const INSEAM = { min: 40, max: 110 } as const;

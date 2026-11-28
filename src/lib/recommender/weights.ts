@@ -19,10 +19,11 @@ export const LEVEL_PRIORITIES: Record<LevelKey, { base: ScoreKey[]; implicitas: 
   novato: { base: ["comodidad"], implicitas: ["ahorro"] },
   curioso: { base: ["comodidad", "componentes"], implicitas: [] },
   avanzado: { base: ["componentes", "ligereza"], implicitas: [] },
-  experto: { base: ["componentes", "ligereza"], implicitas: ["componentes", "rendimiento"] },
+  // El experto compite: además de lo que elija, cuentan la postura deportiva y el potenciómetro
+  experto: { base: ["componentes", "ligereza"], implicitas: ["rendimiento", "potencia"] },
 };
 
-/** Multiplicador si la bici supera el presupuesto (dentro de la tolerancia) */
+/** Multiplicador si la bici supera el presupuesto (solo «Si estiras un poco») */
 export const OVER_BUDGET_FACTOR = 0.85;
 
 /** Variantes del mismo modelo que pueden aparecer en los resultados: con 3–5 resultados, una */
@@ -30,6 +31,20 @@ export const MAX_PER_MODEL = 1;
 
 /** Resultados de la guía: entre 3 y 5. Pasada la 3.ª, solo las que no se alejan más de maxGap puntos de la 1.ª */
 export const RESULTS = { min: 3, max: 5, maxGap: 10 } as const;
+
+/**
+ * Papeles de los resultados (decisión de Edgar, 28-11-2026): «La que más encaja», «Si estiras un poco»,
+ * «La más cómoda» (o «La más deportiva» si pidió comodidad) y «La que te ahorra dinero».
+ * - gap: puntos que puede quedar por debajo de la n.º 1 una bici con papel
+ * - posture: diferencia mínima de percentil de postura con la n.º 1 para ser «la más cómoda / deportiva»
+ * - cheaper: «La que te ahorra dinero» cuesta como mucho este tanto por uno de la n.º 1
+ * - lighterG / batteryWh: lo que cuenta como mejora clara para «Si estiras un poco»
+ */
+export const ROLES = { gap: 15, posture: 0.2, cheaper: 0.8, lighterG: 500, batteryWh: 100 } as const;
+
+/** «A favor»: hasta 5 puntos. «En contra»: al menos 1 y hasta 3 */
+export const PROS = { max: 5 } as const;
+export const CONS = { min: 1, max: 3 } as const;
 
 /** Valor de un dato ausente: no penaliza ni premia */
 export const NEUTRAL = 0.5;

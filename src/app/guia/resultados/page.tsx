@@ -11,7 +11,7 @@ import { TrackEvent } from "@/components/TrackEvent";
 import { alturaTramo, presupuestoTramo } from "@/lib/actividad/eventos";
 import { getCatalog } from "@/lib/catalog/load";
 import { eur, priceLabel } from "@/lib/format";
-import { recommend, type Recommendation } from "@/lib/recommender";
+import { recommend, ROLE_LABELS, type Recommendation } from "@/lib/recommender";
 import { answersToSearch, ELECTRIC, LEVELS, PRIORITIES, USES, parseAnswers, type Answers } from "@/lib/recommender/questions";
 
 export const metadata: Metadata = {
@@ -73,7 +73,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           {matched > shown
             ? `De ${matched} bicis que encajan contigo, estas son las ${shown} que mejor cumplen lo que nos has contado.`
             : `${matched} ${matched === 1 ? "bici encaja" : "bicis encajan"} con tus respuestas.`}{" "}
-          Cada una con lo bueno y lo malo frente a las demás.
+          Cada una con su papel, lo bueno y lo malo.
         </p>
       </div>
 
@@ -118,7 +118,11 @@ function Pick({ r, n, href, top }: { r: Recommendation; n: number; href: string;
       </div>
 
       <div className="lg:col-span-4 p-2 md:p-3 grid gap-2 content-start border-b lg:border-b-0 lg:border-r border-border">
-        <p className="eyebrow">{top ? `La que más encaja · ${r.score}/100` : `Encaje ${r.score}/100`}</p>
+        {/* El papel de la bici en la lista y por qué está */}
+        <p className={`eyebrow w-fit px-1 py-0.5 ${top ? "bg-white text-on-choice" : "bg-accent text-on-accent"}`}>
+          {ROLE_LABELS[r.role]} · <span className="num">{r.score}/100</span>
+        </p>
+        <p className="text-small">{r.why}</p>
         <h2 id={`pick-${r.bike.id}`} className="font-display text-h3 uppercase leading-tight">
           <span className="block eyebrow normal-case">{r.bike.brand}</span>
           {r.bike.name}

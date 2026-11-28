@@ -1,24 +1,27 @@
-// "Por qué esta bici": pros y contras frente a las otras recomendadas, y una explicación larga para la ficha.
+// "Por qué esta bici": su papel en la lista, a favor (hasta 5) y en contra (al menos 1, hasta 3), y una explicación
+// larga para la ficha. Cada punto dice respecto a qué: lo que pediste, la n.º 1, tu presupuesto o las de su tipo.
+// El lenguaje cambia según el tipo de Roodador: palabras para el novato, datos para el experto.
 // Todo sale de datos publicados; lo que falta se dice, no se rellena.
 import type { Bike } from "../catalog/types";
 import { label } from "../format";
-import { LEVELS, PRIORITIES, type Answers } from "./questions";
+import type { RoleKey } from "./index";
+import { LEVELS, PRIORITIES, type Answers, type LevelKey, type PriorityKey } from "./questions";
 import type { ScoreKey, Scored } from "./score";
 import { effectivePriorities } from "./score";
 import { STANDOVER_MARGIN_MM } from "./sizing";
 import { TIER_LABELS } from "./tiers";
+import { CONS, PROS } from "./weights";
 
 export type Explanation = {
-  /** A favor: la talla primero y luego lo que la distingue de las demás recomendadas (máx. 4) */
+  /** Una línea bajo el papel: por qué está en la lista */
+  why: string;
+  /** A favor: hasta 5, lo que responde a lo que pidió primero */
   pros: string[];
-  /** En contra: lo que hay que saber antes de comprarla (máx. 4; puede estar vacío) */
+  /** En contra: al menos 1 y hasta 3 */
   cons: string[];
   /** Explicación larga, en párrafos, para la ficha */
   story: string[];
 };
-
-const MAX_PROS = 4;
-const MAX_CONS = 4;
 
 const eur = (cents: number) =>
   new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(cents / 100);
@@ -27,17 +30,28 @@ const kg = (g: number) => (g / 1000).toLocaleString("es-ES", { useGrouping: "alw
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 const dec = (n: number) => n.toLocaleString("es-ES", { useGrouping: "always", maximumFractionDigits: 1 });
 const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Primera letra en minúscula, salvo nombres propios (marca de la bici, grupos y siglas) */
+const PROPER = /^(Shimano|SRAM|Campagnolo|microSHIFT|Enviolo|Pinion|Bosch|Yamaha|Brose|Fazua|TQ|[A-Z]{2,}|\d)/;
+const uncap = (t: string, brand = "") => (PROPER.test(t) || (brand && t.startsWith(brand)) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 const listJoin = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : (xs[0] ?? ""));
 
-/** Comparaciones dentro del grupo recomendado. La mejor única gana un pro; la peor única, un contra. */
-type Metric = {
-  key: string;
-  value: (r: Scored) => number | null;
-  better: "higher" | "lower";
-  pro: (r: Scored, all: Scored[]) => string;
-  con?: (r: Scored) => string;
-  when?: (a: Answers) => boolean;
+/** El mismo dato dicho según el tipo de Roodador */
+type Voice = Record<LevelKey, string>;
+const say = (a: Answers, v: Voice) => v[a.nivel];
+const words = (a: Answers) => a.nivel === "novato" || a.nivel === "curioso";
+
+/** Cómo se nombra lo que pidió en «Pediste …:» */
+const ASKED: Record<PriorityKey, string> = {
+  comodidad: "comodidad",
+  ligereza: "ligereza",
+  componentes: "buenos componentes",
+  ahorro: "gastar poco",
+  versatilidad: "versatilidad",
+  autonomia: "autonomía",
+  ciudad: "que venga lista para ciudad",
 };
+const chose = (a: Answers, key: ScoreKey): key is PriorityKey => (a.prioridades as string[]).includes(key);
+const asked = (a: Answers, key: ScoreKey, text: string, brand = "") => (chose(a, key) ? `Pediste ${ASKED[key]}: ${uncap(text, brand)}` : text);
 
 const ciudadKit = (b: Bike) =>
   ([
@@ -47,110 +61,242 @@ const ciudadKit = (b: Bike) =>
     [b.specs.kickstand, "caballete"],
   ] as const);
 
-function metrics(a: Answers): Metric[] {
-  const sporty = effectivePriorities(a).has("rendimiento");
-  return [
-    {
-      key: "precio",
-      value: (r) => r.bike.priceCents,
-      better: "lower",
-      pro: (r, all) => {
-        const next = Math.min(...all.filter((o) => o !== r).map((o) => o.bike.priceCents));
-        return `La más barata de tus opciones: ${eur(next - r.bike.priceCents)} menos que la siguiente`;
-      },
-      con: () => "La más cara de tus opciones",
-    },
-    {
-      key: "calidad",
-      value: (r) => (r.bike.category === "bici-infantil" ? null : r.bike.quality.total),
-      better: "higher",
-      pro: (r) => `La mejor calidad-precio de tus opciones (${dec(r.bike.quality.total)}/10)`,
-      con: (r) => `La calidad-precio más baja de tus opciones (${dec(r.bike.quality.total)}/10)`,
-    },
-    {
-      key: "componentes",
-      value: (r) => r.bike.tier,
-      better: "higher",
-      pro: (r) => `El mejor grupo de tus opciones: ${r.bike.specs.groupset} (gama ${TIER_LABELS[r.bike.tier!]})`,
-      con: (r) => `El grupo más básico de tus opciones: ${r.bike.specs.groupset}`,
-      when: (x) => x.uso !== "infantil",
-    },
-    {
-      key: "ligereza",
-      value: (r) => r.bike.weightG,
-      better: "lower",
-      pro: (r) => `La más ligera de tus opciones (${kg(r.bike.weightG!)})`,
-      con: (r) => `La más pesada de tus opciones (${kg(r.bike.weightG!)})`,
-    },
-    sporty
-      ? {
-          key: "postura",
-          value: (r) => r.uprightPct,
-          better: "lower",
-          pro: () => "La postura más deportiva de tus opciones",
-        }
-      : {
-          key: "postura",
-          value: (r) => r.uprightPct,
-          better: "higher",
-          pro: () => "La postura más cómoda de tus opciones: vas más erguido",
-          con: () => "La postura más estirada de tus opciones: carga más la espalda",
-        },
-    {
-      key: "autonomia",
-      value: (r) => (r.bike.electric ? r.bike.specs.batteryWh : null),
-      better: "higher",
-      pro: (r) => `La batería más grande de tus opciones (${r.bike.specs.batteryWh} Wh)`,
-      con: (r) => `La batería más pequeña de tus opciones (${r.bike.specs.batteryWh} Wh)`,
-    },
-    {
-      key: "versatilidad",
-      value: (r) => r.bike.specs.maxTyreWidthMm,
-      better: "higher",
-      pro: (r) => `Admite las cubiertas más anchas de tus opciones (hasta ${r.bike.specs.maxTyreWidthMm} mm)`,
-      when: (x) => ["gravel", "montana", "montana-suave", "montana-tecnica", "paseo"].includes(x.uso) || x.prioridades.includes("versatilidad"),
-    },
-    {
-      key: "ciudad",
-      value: (r) => ciudadKit(r.bike).filter(([has]) => has).length,
-      better: "higher",
-      pro: (r) => `La más equipada: ${listJoin(ciudadKit(r.bike).filter(([has]) => has).map(([, n]) => n))}`,
-      when: (x) => x.uso === "ciudad" || x.uso === "paseo",
-    },
-  ];
-}
+/** Quien compite o eligió «carretera rápida» quiere una postura deportiva: no se le avisa de ella */
+const wantsSpeed = (a: Answers) => effectivePriorities(a).has("rendimiento") || a.uso === "carretera-rapida";
+const sportBike = (b: Bike) => b.category !== "bici-urbana" && b.category !== "bici-infantil";
+const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+const tierName = (t: number) => TIER_LABELS[t];
 
 type Tagged = { key: string; text: string };
 
-/** Lo que distingue a cada bici dentro del grupo. */
-function relative(all: Scored[], a: Answers): Map<Scored, { pros: Tagged[]; cons: Tagged[] }> {
-  const out = new Map(all.map((r) => [r, { pros: [] as Tagged[], cons: [] as Tagged[] }]));
-  if (all.length < 2) return out;
-  for (const m of metrics(a)) {
-    if (m.when && !m.when(a)) continue;
-    const withValue = all.map((r) => [r, m.value(r)] as const).filter((x): x is readonly [Scored, number] => x[1] !== null);
-    if (withValue.length < 2) continue;
-    const values = withValue.map(([, v]) => v);
-    const best = m.better === "higher" ? Math.max(...values) : Math.min(...values);
-    const worst = m.better === "higher" ? Math.min(...values) : Math.max(...values);
-    if (best === worst) continue;
-    const bests = withValue.filter(([, v]) => v === best);
-    const worsts = withValue.filter(([, v]) => v === worst);
-    if (bests.length === 1) out.get(bests[0][0])!.pros.push({ key: m.key, text: m.pro(bests[0][0], all) });
-    // Solo es "la peor" si hay al menos tres con dato: entre dos, ser peor es solo ser distinta
-    if (m.con && worsts.length === 1 && withValue.length >= 3) out.get(worsts[0][0])!.cons.push({ key: m.key, text: m.con(worsts[0][0]) });
+/** Lo que comparten todas las explicaciones de una misma lista */
+type Ctx = { a: Answers; group: Scored[]; top: Scored; avgWeightG: number | null };
+
+// ───────────────────────────── A favor ─────────────────────────────
+
+function weightPro(r: Scored, c: Ctx): string | null {
+  const w = r.bike.weightG;
+  const p = r.bike.pct.weight;
+  if (w === null || p === null || p > 0.4) return null;
+  const diff = c.avgWeightG !== null ? c.avgWeightG - w : 0;
+  return asked(
+    c.a,
+    "ligereza",
+    say(c.a, {
+      novato: "Es de las más ligeras por este dinero: lo notarás en las subidas",
+      curioso: `Pesa ${kg(w)}: de las más ligeras por este dinero`,
+      avanzado: diff >= 200 ? `${kg(w)}, ${kg(diff)} menos que la media de tus opciones` : `${kg(w)}, más ligera que el ${pct(1 - p)} de las de su tipo`,
+      experto: `${kg(w)}: más ligera que el ${pct(1 - p)} de las de su tipo`,
+    }),
+  );
+}
+
+function groupsetPro(r: Scored, c: Ctx): string | null {
+  const { specs: s, tier } = r.bike;
+  if (!s.groupset || tier === null || (tier < 3 && !chose(c.a, "componentes"))) return null;
+  const elec = s.shifting === "electronico";
+  const hydraulic = s.brakes === "disco_hidraulico";
+  return asked(
+    c.a,
+    "componentes",
+    say(c.a, {
+      novato: `${elec ? "Cambio electrónico: las marchas entran con un botón, sin fallos" : `Cambio ${s.groupset}, de gama ${tierName(tier)}`}${hydraulic ? ", y frenos de disco que frenan bien con lluvia" : ""}`,
+      curioso: `${s.groupset}${elec ? " electrónico" : ""}, gama ${tierName(tier)}${hydraulic ? ", con frenos de disco hidráulicos" : ""}`,
+      avanzado: `${s.groupset}${elec ? " electrónico" : ""}: gama ${tierName(tier)}${hydraulic ? " y frenos de disco hidráulicos" : ""}`,
+      experto: `${s.groupset}${elec ? ` electrónico${s.shiftingSystem && s.shiftingSystem !== "electronico_otro" ? ` (${s.shiftingSystem.toUpperCase()})` : ""}` : ""}${s.speeds ? ` ${s.speeds}v` : ""}${hydraulic ? " + disco hidráulico" : ""}`,
+    }),
+  );
+}
+
+function posturePro(r: Scored, c: Ctx, sporty: boolean): string | null {
+  const u = r.uprightPct;
+  if (u === null) return null;
+  if (sporty && u <= 0.4) {
+    return say(c.a, {
+      novato: "Postura deportiva: vas más estirado y más rápido",
+      curioso: "Postura deportiva, de las más rápidas entre las que encajan contigo",
+      avanzado: `Postura de competición: más deportiva que el ${pct(1 - u)} de las que encajan contigo`,
+      experto: `Geometría de competición: más baja y estirada que el ${pct(1 - u)} de las que encajan contigo`,
+    });
   }
+  if (!sporty && u >= 0.6) {
+    return asked(
+      c.a,
+      "comodidad",
+      say(c.a, {
+        novato: "Vas más erguido: menos peso en la espalda y las manos",
+        curioso: "Postura erguida: de las más cómodas entre las que encajan contigo",
+        avanzado: `Postura más erguida que el ${pct(u)} de las que encajan contigo`,
+        experto: `Geometría relajada: más alta y corta que el ${pct(u)} de las que encajan contigo`,
+      }),
+    );
+  }
+  return null;
+}
+
+function sizePro(r: Scored, c: Ctx): string | null {
+  const { sizeFit, bike } = r;
+  if (sizeFit.fit !== "oficial") return null;
+  const z = sizeFit.size;
+  const range = z.heightMin && z.heightMax ? ` (${metres(z.heightMin)}–${metres(z.heightMax)})` : "";
+  const geo = z.stackMm && z.reachMm ? ` · stack ${z.stackMm} / reach ${z.reachMm} mm` : "";
+  return say(c.a, {
+    novato: `Talla ${z.label}: según ${bike.brand}, es la tuya`,
+    curioso: `Talla ${z.label} para ${metres(c.a.altura)}, según la tabla de ${bike.brand}`,
+    avanzado: `Talla ${z.label} según la tabla de ${bike.brand}${range}`,
+    experto: `Talla ${z.label} (tabla de ${bike.brand})${geo}`,
+  });
+}
+
+/** Lo que gana frente a la n.º 1 (para las demás) */
+function vsTopPros(r: Scored, c: Ctx): Tagged[] {
+  const out: Tagged[] = [];
+  const b = r.bike;
+  const t = c.top.bike;
+  if (b.tier !== null && t.tier !== null && b.tier > t.tier && b.specs.groupset)
+    out.push({ key: "componentes", text: `Frente a la n.º 1: pasas de gama ${tierName(t.tier)} a gama ${tierName(b.tier)} (${b.specs.groupset})` });
+  if (b.specs.shifting === "electronico" && t.specs.shifting === "mecanico")
+    out.push({ key: "cambio", text: "Cambio electrónico; la n.º 1 lo lleva mecánico" });
+  if (b.weightG !== null && t.weightG !== null && t.weightG - b.weightG >= 300)
+    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `${kg(t.weightG - b.weightG)} más ligera que la n.º 1 (${kg(b.weightG)})`) });
+  const diff = t.priceCents - b.priceCents;
+  if (diff >= 10000) out.push({ key: "precio", text: `${eur(diff)} más barata que la n.º 1` });
+  if (b.electric && b.specs.batteryWh !== null && t.specs.batteryWh !== null && b.specs.batteryWh - t.specs.batteryWh >= 50)
+    out.push({ key: "autonomia", text: `Batería de ${b.specs.batteryWh} Wh: ${b.specs.batteryWh - t.specs.batteryWh} Wh más que la n.º 1` });
+  if (b.specs.maxTyreWidthMm !== null && t.specs.maxTyreWidthMm !== null && b.specs.maxTyreWidthMm - t.specs.maxTyreWidthMm >= 4)
+    out.push({ key: "versatilidad", text: `Admite cubiertas de hasta ${b.specs.maxTyreWidthMm} mm (la n.º 1, hasta ${t.specs.maxTyreWidthMm})` });
   return out;
 }
 
-function sizeLine(r: Scored, a: Answers): string {
-  const { sizeFit } = r;
-  if (sizeFit.fit === "entre") {
-    const alt = sizeFit.alternative ? ` y ${sizeFit.alternative.label}` : "";
-    return `Entre las tallas ${sizeFit.size.label}${alt} para ${metres(a.altura)}`;
-  }
-  return `Talla ${sizeFit.size.label} para ${metres(a.altura)} (${sizeFit.fit === "oficial" ? "según la tabla de la marca" : "talla estimada"})`;
+/** Lo único en lo que la n.º 1 gana a todas las demás de la lista */
+function topUniquePros(c: Ctx): Tagged[] {
+  const others = c.group.filter((r) => r !== c.top);
+  if (!others.length) return [];
+  const b = c.top.bike;
+  const n = c.group.length;
+  const out: Tagged[] = [];
+  if (b.specs.shifting === "electronico" && others.every((o) => o.bike.specs.shifting === "mecanico"))
+    out.push({ key: "cambio", text: `La única de tus ${n} opciones con cambio electrónico` });
+  if (b.specs.powerMeter && sportBike(b) && others.every((o) => !o.bike.specs.powerMeter))
+    out.push({ key: "potencia", text: `La única de tus ${n} opciones con potenciómetro de serie` });
+  if (b.weightG !== null && others.every((o) => o.bike.weightG !== null && o.bike.weightG > b.weightG!))
+    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `La más ligera de tus ${n} opciones (${kg(b.weightG)})`) });
+  if (b.category !== "bici-infantil" && others.every((o) => o.bike.quality.total < b.quality.total))
+    out.push({ key: "calidad", text: `La mejor calidad-precio de tus ${n} opciones: ${dec(b.quality.total)}/10` });
+  return out;
 }
+
+/** Lo que destaca respecto a lo que pidió (o a lo que se busca para su tipo de Roodador) */
+function priorityPros(r: Scored, c: Ctx): Tagged[] {
+  const out: { w: number; t: Tagged }[] = [];
+  const pr = effectivePriorities(c.a);
+  const push = (key: string, w: number, text: string | null) => {
+    if (text) out.push({ w, t: { key, text } });
+  };
+  for (const [key, w] of pr) {
+    const v = r.parts[key];
+    if (v === null || v === undefined) continue;
+    const s = r.bike.specs;
+    // Lo que el usuario eligió va por delante de lo implícito
+    const weight = w * (chose(c.a, key) ? 2 : 1) * Math.max(v, 0.1);
+    switch (key) {
+      case "ligereza":
+        push("ligereza", weight, weightPro(r, c));
+        break;
+      case "componentes":
+        push("componentes", weight, v >= 0.5 ? groupsetPro(r, c) : null);
+        break;
+      case "comodidad":
+        push("postura", weight, posturePro(r, c, false));
+        break;
+      case "rendimiento":
+        push("postura", weight, posturePro(r, c, true));
+        break;
+      case "ahorro": {
+        const margin = c.a.presupuesto * 100 - r.bike.priceCents;
+        push("precio", weight, margin >= 10000 ? asked(c.a, "ahorro", `Te deja ${eur(margin)} de margen en tu presupuesto`) : null);
+        break;
+      }
+      case "versatilidad": {
+        const bits = [
+          s.tyreWidthMm ? `cubiertas de ${s.tyreWidthMm} mm` : null,
+          s.maxTyreWidthMm ? `admite hasta ${s.maxTyreWidthMm} mm` : null,
+          s.tubeless ? "tubeless" : null,
+        ].filter(Boolean) as string[];
+        push("versatilidad", weight, v >= 0.6 && bits.length ? asked(c.a, "versatilidad", capitalize(bits.join(", "))) : null);
+        break;
+      }
+      case "autonomia":
+        push(
+          "autonomia",
+          weight,
+          v >= 0.6 && s.batteryWh
+            ? asked(c.a, "autonomia", `Batería de ${s.batteryWh} Wh${s.rangeKm ? ` (hasta ${s.rangeKm} km según ${r.bike.brand})` : ""}, de las grandes de su tipo`)
+            : null,
+        );
+        break;
+      case "ciudad": {
+        const kit = ciudadKit(r.bike).filter(([has]) => has).map(([, n]) => n);
+        push("ciudad", weight, kit.length >= 2 ? asked(c.a, "ciudad", `Viene con ${listJoin(kit)} de serie`) : null);
+        break;
+      }
+      case "potencia":
+        push(
+          "potencia",
+          weight,
+          v === 1
+            ? say(c.a, {
+                novato: "Trae potenciómetro: mide la fuerza que haces al pedalear",
+                curioso: "Potenciómetro de serie: mides tus vatios sin comprar nada más",
+                avanzado: "Potenciómetro de serie: mides tus vatios sin comprar nada más",
+                experto: "Potenciómetro de serie",
+              })
+            : null,
+        );
+        break;
+    }
+  }
+  return out.sort((x, y) => y.w - x.w).map((x) => x.t);
+}
+
+/** El primer «a favor»: lo que justifica su papel en la lista */
+function rolePros(r: Scored, role: RoleKey, c: Ctx): Tagged[] {
+  const margin = c.a.presupuesto * 100 - r.bike.priceCents;
+  switch (role) {
+    case "ahorro":
+      return [{ key: "precio", text: `Te deja ${eur(margin)} de margen: ${eur(c.top.bike.priceCents - r.bike.priceCents)} menos que la n.º 1` }];
+    case "comoda": {
+      const t = posturePro(r, c, false);
+      return t ? [{ key: "postura", text: t }] : [];
+    }
+    case "deportiva": {
+      const t = posturePro(r, c, true);
+      return t ? [{ key: "postura", text: t }] : [];
+    }
+    default:
+      return [];
+  }
+}
+
+function buildPros(r: Scored, role: RoleKey, c: Ctx): string[] {
+  const list: Tagged[] = [...rolePros(r, role, c)];
+  if (r === c.top) list.push(...topUniquePros(c));
+  else list.push(...vsTopPros(r, c));
+  list.push(...priorityPros(r, c).filter((t) => !(role === "deportiva" && t.key === "postura")));
+  // El grupo, aunque no lo pidiera, si es de gama media o más
+  const gs = groupsetPro(r, c);
+  if (gs) list.push({ key: "componentes", text: gs });
+  if (r.bike.specs.powerMeter && sportBike(r.bike)) list.push({ key: "potencia", text: "Potenciómetro de serie: mides tus vatios sin comprar nada más" });
+  if (r.bike.category !== "bici-infantil" && r.bike.quality.total >= 6.5)
+    list.push({ key: "calidad", text: `Calidad-precio ${dec(r.bike.quality.total)}/10 frente a las de su tipo` });
+  const size = sizePro(r, c);
+  if (size) list.push({ key: "talla", text: size });
+  const out: Tagged[] = [];
+  for (const t of list) if (!out.some((x) => x.key === t.key)) out.push(t);
+  return out.slice(0, PROS.max).map((t) => t.text);
+}
+
+// ───────────────────────────── En contra ─────────────────────────────
 
 /** Lo que hay que saber de la bici en sí, sin compararla. */
 function absoluteCons(r: Scored, a: Answers): Tagged[] {
@@ -163,73 +309,194 @@ function absoluteCons(r: Scored, a: Answers): Tagged[] {
   } else if (r.clearanceMm !== null && r.clearanceMm < STANDOVER_MARGIN_MM) {
     cons.push({ key: "talla", text: `Holgura justa sobre el tubo (${Math.round(r.clearanceMm / 10)} cm)` });
   }
-  if (sizeFit.fit === "entre") cons.push({ key: "talla", text: "Estás entre dos tallas: pruébala antes de comprar" });
-  if (sizeFit.fit === "estimada") cons.push({ key: "talla", text: "La marca no publica tabla de tallas: la talla es estimada" });
+  if (sizeFit.fit === "entre") {
+    const alt = sizeFit.alternative ? ` y la ${sizeFit.alternative.label}` : "";
+    cons.push({ key: "talla", text: `Estás entre la talla ${sizeFit.size.label}${alt}: pruébala antes de comprar` });
+  }
+  if (sizeFit.fit === "estimada") cons.push({ key: "talla", text: `${bike.brand} no publica tabla de tallas: la talla es estimada` });
   if (a.uso !== "ciudad" && a.uso !== "paseo" && a.uso !== "infantil") {
     if (s.brakes === "llanta") cons.push({ key: "frenos", text: "Frenos de llanta: frenan peor con lluvia que los de disco" });
     if (s.brakes === "disco_mecanico") cons.push({ key: "frenos", text: "Frenos de disco mecánicos: menos potentes que los hidráulicos" });
   }
   if (a.uso === "ciudad" || a.uso === "paseo") {
     const missing = ciudadKit(bike).filter(([has]) => !has).map(([, n]) => n);
-    if (missing.length) cons.push({ key: "ciudad", text: `Sin ${listJoin(missing)} de serie` });
+    if (missing.length) cons.push({ key: "ciudad", text: asked(a, "ciudad", `Sin ${listJoin(missing)} de serie`) });
   }
-  const asked = effectivePriorities(a);
-  if (asked.has("ligereza") && bike.weightG === null) cons.push({ key: "ligereza", text: "La marca no publica el peso" });
-  if (asked.has("autonomia") && bike.electric && s.batteryWh === null) cons.push({ key: "autonomia", text: "La marca no publica la batería" });
-  if (asked.has("componentes") && s.groupset === null) cons.push({ key: "componentes", text: "La marca no publica el grupo de transmisión" });
+  const pr = effectivePriorities(a);
+  if (pr.has("ligereza") && bike.weightG === null)
+    cons.push({ key: "ligereza", text: chose(a, "ligereza") ? `Pediste ligereza, pero ${bike.brand} no publica el peso` : `${bike.brand} no publica el peso` });
+  if (pr.has("autonomia") && bike.electric && s.batteryWh === null) cons.push({ key: "autonomia", text: `${bike.brand} no publica la batería` });
+  if (pr.has("componentes") && s.groupset === null) cons.push({ key: "componentes", text: `${bike.brand} no publica el grupo de transmisión` });
   return cons;
 }
 
-/** Lo que destaca respecto a lo que ha pedido (para cuando no hay grupo con el que comparar o queda hueco). */
-function priorityPros(r: Scored, a: Answers): Tagged[] {
-  const out: { w: number; t: Tagged }[] = [];
-  for (const [key, w] of effectivePriorities(a)) {
+/** Lo que pidió y esta bici no cumple bien */
+function unmetCons(r: Scored, c: Ctx): Tagged[] {
+  const out: Tagged[] = [];
+  const b = r.bike;
+  const t = c.top.bike;
+  for (const key of effectivePriorities(c.a).keys()) {
     const v = r.parts[key];
-    if (v === null || v === undefined || v < 0.6) continue;
-    const text = priorityText(key, r, a);
-    if (text) out.push({ w: w * v, t: { key: key === "comodidad" || key === "rendimiento" ? "postura" : key, text } });
+    if (v === null || v === undefined || v > 0.4) continue;
+    switch (key) {
+      case "ligereza":
+        if (b.weightG === null) break;
+        out.push({
+          key: "ligereza",
+          text: asked(
+            c.a,
+            "ligereza",
+            r !== c.top && t.weightG !== null && b.weightG > t.weightG
+              ? `Pesa ${kg(b.weightG)}: ${kg(b.weightG - t.weightG)} más que la n.º 1`
+              : `Pesa ${kg(b.weightG)}: más que el ${pct(b.pct.weight!)} de las de su tipo`,
+          ),
+        });
+        break;
+      case "componentes":
+        if (b.tier !== null && b.specs.groupset) out.push({ key: "componentes", text: asked(c.a, "componentes", `${b.specs.groupset}, gama ${tierName(b.tier)}`) });
+        break;
+      case "comodidad":
+        out.push({ key: "postura", text: asked(c.a, "comodidad", say(c.a, {
+          novato: "Postura estirada: al principio puede cargar la espalda",
+          curioso: "Postura estirada: al principio puede cargar la espalda",
+          avanzado: `Postura más estirada que el ${pct(1 - r.uprightPct!)} de las que encajan contigo`,
+          experto: `Geometría baja y larga: más estirada que el ${pct(1 - r.uprightPct!)} de las que encajan contigo`,
+        })) });
+        break;
+      case "ahorro":
+        // Solo si de verdad apura el presupuesto (más del 90 %)
+        if (b.priceCents >= c.a.presupuesto * 90) out.push({ key: "precio", text: asked(c.a, "ahorro", "Apura casi todo tu presupuesto") });
+        break;
+      case "versatilidad":
+        if (b.specs.maxTyreWidthMm) out.push({ key: "versatilidad", text: asked(c.a, "versatilidad", `Admite cubiertas de hasta ${b.specs.maxTyreWidthMm} mm, de las más estrechas de su tipo`) });
+        break;
+      case "autonomia":
+        if (b.specs.batteryWh) out.push({ key: "autonomia", text: asked(c.a, "autonomia", `Batería de ${b.specs.batteryWh} Wh, de las pequeñas de su tipo`) });
+        break;
+      case "ciudad":
+        break; // ya lo dice absoluteCons («Sin luces…»)
+    }
   }
-  if (r.bike.category !== "bici-infantil" && r.bike.quality.total >= 6.5) {
-    out.push({ w: 0.3, t: { key: "calidad", text: `Calidad-precio ${dec(r.bike.quality.total)}/10 frente a las de su tipo` } });
-  }
-  return out.sort((x, y) => y.w - x.w).map((x) => x.t);
+  return out;
 }
 
-function priorityText(key: ScoreKey, r: Scored, a: Answers): string | null {
-  const { bike } = r;
-  const s = bike.specs;
-  switch (key) {
-    case "comodidad":
-      return "Postura de las más erguidas entre las que encajan contigo";
-    case "rendimiento":
-      return "Postura deportiva, de las más agresivas entre las que encajan contigo";
-    case "ligereza":
-      return bike.weightG ? `${kg(bike.weightG)}, de las más ligeras de su tipo` : null;
-    case "componentes":
-      return s.groupset && bike.tier
-        ? `${s.groupset}${s.shifting === "electronico" ? " electrónico" : ""}: gama ${TIER_LABELS[bike.tier]}`
-        : null;
-    case "ahorro":
-      return a.presupuesto * 100 > bike.priceCents ? `Te deja ${eur(a.presupuesto * 100 - bike.priceCents)} de margen` : null;
-    case "versatilidad": {
-      const bits = [
-        s.tyreWidthMm ? `cubiertas de ${s.tyreWidthMm} mm` : null,
-        s.maxTyreWidthMm ? `admite hasta ${s.maxTyreWidthMm} mm` : null,
-        s.tubeless ? "tubeless" : null,
+/** Lo que pierde frente a la n.º 1 */
+function vsTopCons(r: Scored, c: Ctx): Tagged[] {
+  if (r === c.top) return [];
+  const out: Tagged[] = [];
+  const b = r.bike;
+  const t = c.top.bike;
+  const cheaperBy = t.priceCents - b.priceCents;
+  const worseShift = b.specs.shifting === "mecanico" && t.specs.shifting === "electronico";
+  const worseTier = b.tier !== null && t.tier !== null && b.tier < t.tier;
+  // Casi el mismo precio y peor equipada: el dato más útil
+  if ((worseShift || worseTier) && Math.abs(cheaperBy) <= t.priceCents * 0.03) {
+    const what = worseShift ? "cambio mecánico en vez de electrónico" : `un grupo de gama ${tierName(b.tier!)} en vez de ${tierName(t.tier!)}`;
+    out.push({
+      key: "componentes",
+      text: `Cuesta casi lo mismo que la n.º 1 (${cheaperBy >= 0 ? `${eur(cheaperBy)} menos` : `${eur(-cheaperBy)} más`}), pero con ${what}`,
+    });
+  } else if (worseTier && b.specs.groupset) {
+    out.push({ key: "componentes", text: `Frente a la n.º 1: grupo de gama más baja (${b.specs.groupset}, gama ${tierName(b.tier!)})` });
+  } else if (worseShift) {
+    out.push({ key: "cambio", text: "Cambio mecánico; la n.º 1 lo lleva electrónico" });
+  }
+  if (t.specs.powerMeter && !b.specs.powerMeter && sportBike(b)) out.push({ key: "potencia", text: "Sin potenciómetro; la n.º 1 lo trae de serie" });
+  if (b.weightG !== null && t.weightG !== null && b.weightG - t.weightG >= 300)
+    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `Pesa ${kg(b.weightG)}: ${kg(b.weightG - t.weightG)} más que la n.º 1`) });
+  if (!r.overBudget && -cheaperBy >= 10000) out.push({ key: "precio", text: `${eur(-cheaperBy)} más cara que la n.º 1` });
+  return out;
+}
+
+/** La postura que choca con su nivel o con lo que busca */
+function postureCons(r: Scored, c: Ctx): Tagged[] {
+  const u = r.uprightPct;
+  if (u === null) return [];
+  const sporty = wantsSpeed(c.a);
+  if (!sporty && u <= 0.25 && c.a.uso !== "infantil")
+    return [{ key: "postura", text: say(c.a, {
+      novato: "Postura estirada: al principio puede cargar la espalda",
+      curioso: "Postura estirada: al principio puede cargar la espalda y el cuello",
+      avanzado: `Postura de competición: más estirada que el ${pct(1 - u)} de las que encajan contigo`,
+      experto: `Geometría racing: de las más bajas y largas (más que el ${pct(1 - u)})`,
+    }) }];
+  if (sporty && u >= 0.75)
+    return [{ key: "postura", text: say(c.a, {
+      novato: "Postura alta: más cómoda, pero menos rápida",
+      curioso: "Postura alta: más cómoda, pero menos rápida",
+      avanzado: `Postura alta para competir: más erguida que el ${pct(u)} de las que encajan contigo`,
+      experto: `Geometría relajada para competir: más alta que el ${pct(u)} de las que encajan contigo`,
+    }) }];
+  return [];
+}
+
+/** Si no hay nada que decir en contra, su punto más flojo (siempre hay al menos uno) */
+function weakestCon(r: Scored, c: Ctx): Tagged {
+  const b = r.bike;
+  const cands: { v: number; t: Tagged }[] = [];
+  if (b.category !== "bici-infantil") cands.push({ v: b.quality.total / 10, t: { key: "calidad", text: `Su punto menos fuerte: calidad-precio ${dec(b.quality.total)}/10 frente a las de su tipo` } });
+  if (b.pct.weight !== null && b.weightG !== null) cands.push({ v: 1 - b.pct.weight, t: { key: "ligereza", text: `Su punto menos fuerte: pesa ${kg(b.weightG)}, más que el ${pct(b.pct.weight)} de las de su tipo` } });
+  if (b.weightG === null) cands.push({ v: 0.45, t: { key: "ligereza", text: `${b.brand} no publica el peso` } });
+  if (b.tier !== null && b.specs.groupset) cands.push({ v: (b.tier - 1) / 4, t: { key: "componentes", text: `Su punto menos fuerte: grupo ${b.specs.groupset}, gama ${tierName(b.tier)}` } });
+  const others = c.group.filter((o) => o !== r);
+  if (others.length && others.every((o) => o.bike.priceCents < b.priceCents)) cands.push({ v: 0.3, t: { key: "precio", text: `La más cara de tus ${c.group.length} opciones` } });
+  cands.sort((x, y) => x.v - y.v);
+  return cands[0]?.t ?? { key: "nada", text: "No vemos ningún punto débil claro en los datos que publica la marca" };
+}
+
+function buildCons(r: Scored, c: Ctx): string[] {
+  const list: Tagged[] = [...absoluteCons(r, c.a), ...unmetCons(r, c), ...vsTopCons(r, c), ...postureCons(r, c)];
+  const out: Tagged[] = [];
+  for (const t of list) if (!out.some((x) => x.key === t.key)) out.push(t);
+  if (out.length < CONS.min) out.push(weakestCon(r, c));
+  return out.slice(0, CONS.max).map((t) => t.text);
+}
+
+// ───────────────────────────── Papel y explicación larga ─────────────────────────────
+
+const PRIORITY_NAME: Partial<Record<ScoreKey, string>> = {
+  comodidad: "comodidad", ligereza: "ligereza", componentes: "componentes", ahorro: "precio", versatilidad: "versatilidad",
+  autonomia: "autonomía", ciudad: "equipamiento urbano", rendimiento: "postura deportiva", potencia: "potenciómetro",
+};
+
+function whyLine(r: Scored, role: RoleKey, c: Ctx): string {
+  const b = r.bike;
+  switch (role) {
+    case "encaja": {
+      // Solo se nombra lo que de verdad se ha podido medir en esta bici
+      const all = c.a.prioridades.length ? c.a.prioridades : [...effectivePriorities(c.a).keys()];
+      const keys = all.filter((k) => r.parts[k] !== null && r.parts[k] !== undefined && r.parts[k]! >= 0.5).slice(0, 2);
+      if (!keys.length) return "La que más encaja con lo que nos has contado.";
+      return c.a.prioridades.length
+        ? `La que mejor cumple lo que pediste: ${listJoin(keys.map((k) => PRIORITY_NAME[k] ?? k))}.`
+        : `La que mejor encaja con un ${LEVELS[c.a.nivel].label}: ${listJoin(keys.map((k) => PRIORITY_NAME[k] ?? k))}.`;
+    }
+    case "estira": {
+      const over = b.priceCents - c.a.presupuesto * 100;
+      const gains = vsTopPros(r, c).filter((g) => g.key !== "precio").map((g) => g.key);
+      const what = [
+        gains.includes("componentes") ? "un grupo de más gama" : null,
+        gains.includes("cambio") ? "cambio electrónico" : null,
+        b.specs.powerMeter && !c.top.bike.specs.powerMeter ? "potenciómetro" : null,
+        gains.includes("ligereza") ? "menos peso" : null,
+        gains.includes("autonomia") ? "más batería" : null,
       ].filter(Boolean) as string[];
-      return bits.length ? capitalize(bits.join(", ")) : null;
+      return `Por ${eur(over)} más que tu presupuesto${what.length ? `: ${listJoin(what)}` : ""}.`;
     }
-    case "autonomia":
-      return s.batteryWh ? `Batería de ${s.batteryWh} Wh` : null;
-    case "ciudad": {
-      const kit = ciudadKit(bike).filter(([has]) => has).map(([, n]) => n);
-      return kit.length ? `Viene con ${listJoin(kit)}` : null;
-    }
+    case "comoda":
+      return words(c.a) ? "Si prefieres ir más erguido y cómodo." : "Si prefieres una postura más erguida para salidas largas.";
+    case "deportiva":
+      return words(c.a) ? "Si quieres ir más rápido, con una postura más estirada." : "Si quieres una postura más rápida sin salirte de lo que pediste.";
+    case "ahorro":
+      return `Cuesta ${eur(b.priceCents)} y te deja ${eur(c.a.presupuesto * 100 - b.priceCents)} de tu presupuesto.`;
+    case "otra":
+      return "Otra opción que encaja con lo que nos has contado.";
   }
 }
 
-/** Explicación larga: talla, lo que pediste, frente a las demás, calidad-precio y encaje. */
-function story(r: Scored, a: Answers, others: number, rel: { pros: Tagged[]; cons: Tagged[] }, cons: Tagged[]): string[] {
+/** Explicación larga: talla, lo que pediste, frente a la n.º 1, calidad-precio y lo que debes saber. */
+function story(r: Scored, role: RoleKey, c: Ctx, pros: string[], cons: string[]): string[] {
+  const { a } = c;
   const { bike, sizeFit } = r;
   const s = bike.specs;
   const out: string[] = [];
@@ -250,11 +517,14 @@ function story(r: Scored, a: Answers, others: number, rel: { pros: Tagged[]; con
   }
   out.push(talla);
 
+  // Por qué está en la lista
+  out.push(`${ROLE_SENTENCE[role]}. ${whyLine(r, role, c)}`);
+
   // Lo que pediste
-  const asked = [...effectivePriorities(a).keys()].filter((k): k is Exclude<ScoreKey, "rendimiento"> => k !== "rendimiento");
+  const keys = [...effectivePriorities(a).keys()].filter((k): k is PriorityKey => k in PRIORITIES);
   const intro = a.prioridades.length
     ? `Nos dijiste que te importa ${listJoin(a.prioridades.map((k) => PRIORITIES[k].label.toLowerCase()))}.`
-    : `Como ${LEVELS[a.nivel].label}, buscamos ante todo ${listJoin(asked.map((k) => PRIORITIES[k].label.toLowerCase()))}.`;
+    : `Como ${LEVELS[a.nivel].label}, buscamos ante todo ${listJoin(keys.map((k) => PRIORITIES[k].label.toLowerCase()))}.`;
   const facts: string[] = [];
   for (const key of effectivePriorities(a).keys()) {
     const v = r.parts[key];
@@ -268,56 +538,45 @@ function story(r: Scored, a: Answers, others: number, rel: { pros: Tagged[]; con
     if (key === "ligereza" && bike.weightG) facts.push(`Pesa ${kg(bike.weightG)}: más ligera que el ${pct(v)} de las bicis de su tipo.`);
     if (key === "componentes" && s.groupset)
       facts.push(
-        `Monta ${s.groupset}${bike.tier ? `, gama ${TIER_LABELS[bike.tier].toLowerCase()}` : ""}${s.shifting === "electronico" ? ", con cambio electrónico" : ""}${s.brakes ? `, y frenos de ${label(s.brakes)!.toLowerCase()}` : ""}.`,
+        `Monta ${s.groupset}${bike.tier ? `, gama ${TIER_LABELS[bike.tier]}` : ""}${s.shifting === "electronico" ? ", con cambio electrónico" : ""}${s.brakes ? `, y frenos de ${label(s.brakes)!.toLowerCase()}` : ""}.`,
       );
     if (key === "ahorro") facts.push(`Cuesta ${eur(bike.priceCents)}${a.presupuesto * 100 > bike.priceCents ? `: te deja ${eur(a.presupuesto * 100 - bike.priceCents)} para lo demás` : ""}.`);
-    if (key === "versatilidad") { const t = priorityText(key, r, a); if (t) facts.push(`${t}.`); }
     if (key === "autonomia" && s.batteryWh) facts.push(`Su batería de ${s.batteryWh} Wh es más grande que la del ${pct(v)} de las eléctricas de su tipo.`);
-    if (key === "ciudad") { const t = priorityText(key, r, a); facts.push(t ? `${t} de serie.` : "No trae equipamiento urbano de serie."); }
+    if (key === "potencia" && v === 1) facts.push("Trae potenciómetro de serie.");
   }
   out.push([intro, ...facts].join(" "));
 
-  // Frente a las demás
-  if (others > 0) {
-    const lower = (t: Tagged) => (t.text.charAt(0).toLowerCase() + t.text.slice(1)).replace(/ de tus opciones/g, "");
-    const parts = [
-      rel.pros.length
-        ? `Frente a tus otras ${others} opciones: ${listJoin(rel.pros.map(lower))}.`
-        : `Frente a tus otras ${others} opciones está equilibrada: no es la mejor ni la peor en nada concreto.`,
-      rel.cons.length ? `En contra: ${listJoin(rel.cons.map(lower))}.` : "",
-    ];
-    out.push(parts.filter(Boolean).join(" "));
-  }
+  // A favor y en contra, en frase
+  if (pros.length) out.push(`A favor: ${listJoin(pros.map((t) => uncap(t, bike.brand)))}.`);
+  if (cons.length) out.push(`En contra: ${listJoin(cons.map((t) => uncap(t, bike.brand)))}.`);
 
   // Calidad-precio y encaje
-  if (bike.category !== "bici-infantil") {
-    out.push(
-      `Su nota calidad-precio es ${dec(bike.quality.total)}/10 comparada con las ${bike.electric ? "eléctricas" : "bicis"} de su tipo: mide componentes, precio, cuadro y peso. En total, encaja un ${r.score} % con lo que nos has contado.`,
-    );
-  } else {
-    out.push(`En total, encaja un ${r.score} % con lo que nos has contado.`);
-  }
-
-  // Lo que debes saber
-  if (cons.length) out.push(`Antes de comprarla, ten en cuenta: ${listJoin(cons.map((c) => c.text.charAt(0).toLowerCase() + c.text.slice(1)))}.`);
+  out.push(
+    bike.category !== "bici-infantil"
+      ? `Su nota calidad-precio es ${dec(bike.quality.total)}/10 comparada con las ${bike.electric ? "eléctricas" : "bicis"} de su tipo: mide componentes, precio, cuadro y peso. En total, encaja un ${r.score} % con lo que nos has contado.`
+      : `En total, encaja un ${r.score} % con lo que nos has contado.`,
+  );
   return out;
 }
 
-/** Explica cada bici del grupo recomendado, comparándola con las demás. */
-export function explainAll<T extends Scored>(group: T[], a: Answers): (T & Explanation)[] {
-  const rel = relative(group, a);
-  return group.map((r) => {
-    const own = rel.get(r)!;
-    const pros: Tagged[] = [...own.pros];
-    for (const p of priorityPros(r, a)) if (!pros.some((x) => x.key === p.key)) pros.push(p);
-    const consAll: Tagged[] = [...absoluteCons(r, a)];
-    for (const c of own.cons) if (!consAll.some((x) => x.key === c.key)) consAll.push(c);
-    return {
-      ...r,
-      pros: [sizeLine(r, a), ...pros.slice(0, MAX_PROS - 1).map((p) => p.text)],
-      cons: consAll.slice(0, MAX_CONS).map((c) => c.text),
-      // En la explicación larga, los contras relativos ya salen al comparar; al final, solo los de la bici en sí
-      story: story(r, a, group.length - 1, own, absoluteCons(r, a)),
-    };
+const ROLE_SENTENCE: Record<RoleKey, string> = {
+  encaja: "Es la que más encaja contigo",
+  estira: "Es la opción si estiras un poco el presupuesto",
+  comoda: "Es la más cómoda de tus opciones",
+  deportiva: "Es la más deportiva de tus opciones",
+  ahorro: "Es la que te ahorra dinero",
+  otra: "También encaja contigo",
+};
+
+/** Explica cada bici de la lista según su papel. La primera es la n.º 1, la referencia de las demás. */
+export function explainAll<T extends Scored>(group: T[], roles: RoleKey[], a: Answers): (T & Explanation & { role: RoleKey })[] {
+  if (!group.length) return [];
+  const weights = group.map((r) => r.bike.weightG).filter((w): w is number => w !== null);
+  const ctx: Ctx = { a, group, top: group[0], avgWeightG: avg(weights) };
+  return group.map((r, i) => {
+    const role = roles[i] ?? "otra";
+    const pros = buildPros(r, role, ctx);
+    const cons = buildCons(r, ctx);
+    return { ...r, role, why: whyLine(r, role, ctx), pros, cons, story: story(r, role, ctx, pros, cons) };
   });
 }

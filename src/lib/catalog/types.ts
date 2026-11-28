@@ -31,6 +31,8 @@ export type Specs = {
   rangeText: string | null;
   motorBrand: string | null;
   motorTorqueNm: number | null;
+  /** Potenciómetro de serie según la ficha de la marca (specs.power_meter); false si no lo lleva o no consta */
+  powerMeter: boolean;
   lights: boolean;
   fenders: boolean;
   rack: boolean;

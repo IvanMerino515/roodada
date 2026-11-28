@@ -8,8 +8,11 @@ import {
   LEVEL_PRIORITIES, NEUTRAL, OVER_BUDGET_FACTOR, PRIORITY_WEIGHT, SIZE_FIT_SCORE, WEIGHTS,
 } from "./weights";
 
-/** "rendimiento" no se elige: es la prioridad implícita de quien compite (lo contrario de comodidad) */
-export type ScoreKey = PriorityKey | "rendimiento";
+/**
+ * "rendimiento" y "potencia" no se eligen: son las prioridades implícitas de quien compite
+ * (postura deportiva, lo contrario de comodidad, y potenciómetro de serie)
+ */
+export type ScoreKey = PriorityKey | "rendimiento" | "potencia";
 
 export type Scored = Candidate & {
   score: number;
@@ -106,5 +109,8 @@ function partScore(
       return bike.electric ? bike.pct.battery : null;
     case "ciudad":
       return [s.lights, s.fenders, s.rack, s.kickstand].filter(Boolean).length / 4;
+    case "potencia":
+      // Solo tiene sentido en bicis de deporte
+      return bike.category === "bici-urbana" || bike.category === "bici-infantil" ? null : s.powerMeter ? 1 : 0;
   }
 }

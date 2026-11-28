@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { buildCatalog, type ListingRow, type SizeRow } from "../../catalog/build";
-import { recommend } from "..";
+import { recommend, ROLE_LABELS } from "..";
+import { budgetLimit } from "../filters";
 import type { Answers } from "../questions";
 import { USES } from "../questions";
 import { DEFAULT_FORMULA } from "../quality";
@@ -41,7 +42,7 @@ describe.each(Object.entries(profiles))("perfil: %s", (_name, answers) => {
     for (const r of results) {
       expect(r.bike.category).toBe(use.category);
       expect(use.disciplines as readonly string[]).toContain(r.bike.specs.discipline);
-      expect(r.bike.priceCents).toBeLessThanOrEqual(answers.presupuesto * 110);
+      expect(r.bike.priceCents).toBeLessThanOrEqual(budgetLimit(answers.presupuesto) * 100);
       if (answers.electrica !== "igual" && answers.uso !== "infantil") expect(r.bike.electric).toBe(answers.electrica === "si");
       expect(r.sizeFit).toBeTruthy();
     }
@@ -52,34 +53,42 @@ describe.each(Object.entries(profiles))("perfil: %s", (_name, answers) => {
     expect(results.length).toBeGreaterThanOrEqual(Math.min(RESULTS.min, matched));
   });
 
-  it("ordena por puntuación y no repite modelo", () => {
-    const scores = results.map((r) => r.score);
-    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  it("la n.º 1 es la de más puntuación dentro del presupuesto y no repite modelo", () => {
+    const inBudget = results.filter((r) => !r.overBudget);
+    if (inBudget.length) {
+      expect(results[0].role).toBe("encaja");
+      expect(results[0].score).toBe(Math.max(...inBudget.map((r) => r.score)));
+    }
     const perModel = new Map<number, number>();
     for (const r of results) perModel.set(r.bike.modelId, (perModel.get(r.bike.modelId) ?? 0) + 1);
     expect(Math.max(...perModel.values())).toBeLessThanOrEqual(MAX_PER_MODEL);
   });
 
-  it("explica cada resultado: pros empezando por la talla, contras y explicación larga", () => {
+  it("cada papel sale una vez como mucho (menos «También encaja»)", () => {
+    const roles = results.map((r) => r.role).filter((k) => k !== "otra");
+    expect(new Set(roles).size).toBe(roles.length);
+    for (const r of results) expect(ROLE_LABELS[r.role]).toBeTruthy();
+  });
+
+  it("explica cada resultado: por qué está, de 1 a 5 a favor, de 1 a 3 en contra y explicación larga", () => {
     for (const r of results) {
+      expect(r.why.length).toBeGreaterThan(10);
       expect(r.pros.length).toBeGreaterThanOrEqual(1);
-      expect(r.pros.length).toBeLessThanOrEqual(4);
-      expect(r.pros[0]).toMatch(/[Tt]alla/);
-      expect(r.cons.length).toBeLessThanOrEqual(4);
+      expect(r.pros.length).toBeLessThanOrEqual(5);
+      expect(r.cons.length).toBeGreaterThanOrEqual(1);
+      expect(r.cons.length).toBeLessThanOrEqual(3);
       expect(r.story.length).toBeGreaterThanOrEqual(3);
-      expect(r.story.join(" ")).not.toMatch(/undefined|null|NaN/);
+      expect([r.why, ...r.pros, ...r.cons, ...r.story].join(" ")).not.toMatch(/undefined|null|NaN/);
       expect(r.score).toBeGreaterThan(0);
       expect(r.score).toBeLessThanOrEqual(100);
     }
   });
 
-  it("avisa cuando se pasa del presupuesto", () => {
-    for (const r of results.filter((r) => r.overBudget)) expect(r.cons[0]).toMatch(/por encima/);
-  });
-
-  it("ningún pro relativo se repite en dos bicis", () => {
-    const relative = results.flatMap((r) => r.pros.filter((p) => /de tus opciones/.test(p)).map((p) => p.split(" (")[0].split(":")[0]));
-    expect(new Set(relative).size).toBe(relative.length);
+  it("solo «Si estiras un poco» se pasa del presupuesto, y lo dice", () => {
+    for (const r of results.filter((r) => r.overBudget)) {
+      expect(r.role).toBe("estira");
+      expect(r.cons[0]).toMatch(/por encima/);
+    }
   });
 });
 
@@ -103,7 +112,7 @@ describe("datos ausentes", () => {
     expect(pair[0].score).toBe(pair[1].score);
     const missing = pair.find((r) => r.bike.weightG === null)!;
     expect(missing.parts.ligereza).toBeNull();
-    expect(missing.cons).toContain("La marca no publica el peso");
+    expect(missing.cons.join(" ")).toMatch(/no publica el peso/);
   });
 });
 
@@ -115,6 +124,9 @@ describe("tipo de Roodador", () => {
     const expert = effectivePriorities({ ...base, nivel: "experto" });
     expect(expert.has("componentes")).toBe(true);
     expect(expert.has("rendimiento")).toBe(true);
+    expect(expert.has("potencia")).toBe(true);
+    // El avanzado no lleva las implícitas del experto
+    expect(effectivePriorities({ ...base, nivel: "avanzado" }).has("potencia")).toBe(false);
   });
   it("cambia el orden de los resultados", () => {
     const novato = recommend(bikes, base).results.map((r) => r.bike.id);
