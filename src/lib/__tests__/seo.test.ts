@@ -30,6 +30,19 @@ describe("seo", () => {
     expect(productJsonLd({ ...bike, priceState: "sin_euros" }, [], { priceCents: null, inStock: true, store: "x" }).offers).toBeUndefined();
   });
 
+  it("con otras tiendas, la oferta es un rango (AggregateOffer) y las que no tienen precio en € no cuentan", () => {
+    const o = productJsonLd({ ...bike, priceState: "ok" }, [], { priceCents: 199900, inStock: false, store: "Web oficial" }, [
+      { priceCents: 179900, inStock: true },
+      { priceCents: null, inStock: true },
+    ]).offers;
+    expect(o).toMatchObject({
+      "@type": "AggregateOffer", lowPrice: "1799.00", highPrice: "1999.00", offerCount: 2, availability: "https://schema.org/InStock",
+    });
+    // Sin otras tiendas con precio, sigue siendo una oferta simple
+    expect(productJsonLd({ ...bike, priceState: "ok" }, [], { priceCents: 199900, inStock: true, store: "x" }, [{ priceCents: null, inStock: true }]).offers)
+      .toMatchObject({ "@type": "Offer", price: "1999.00" });
+  });
+
   it("el peso estimado no se publica como peso del producto", () => {
     expect(productJsonLd({ ...bike, weightG: null }, [], null).weight).toBeUndefined();
     expect(productJsonLd({ ...bike, weightG: 8540 }, [], null).weight).toMatchObject({ value: 8.5, unitCode: "KGM" });

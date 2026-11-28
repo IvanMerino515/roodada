@@ -43,6 +43,12 @@ const seguridad = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
 ];
 
+// Parámetros de filtro del comparador (parseFilters en src/lib/catalogFilters.ts): si añades uno, añádelo aquí
+const FILTROS_COMPARADOR = [
+  "categoria", "subtipo", "electrica", "precioMin", "precioMax", "marca", "material", "suspension",
+  "platos", "gama", "q", "orden", "pagina",
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   // VPS (26-11-2026): servidor autónomo en .next/standalone (scripts/vps/deploy.sh). Un solo proceso que
@@ -61,6 +67,14 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: seguridad },
       ...(modoPrueba ? [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }] : []),
+      // Comparador con filtros (28-11-2026): cada combinación sería una página casi igual para Google. Solo se
+      // indexa /comparador sin filtros (las páginas de /bicis y /marcas ya cubren tipo, precio y marca); los
+      // enlaces sí se siguen, para que Google llegue a las fichas
+      ...FILTROS_COMPARADOR.map((key) => ({
+        source: "/comparador",
+        has: [{ type: "query" as const, key }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, follow" }],
+      })),
     ];
   },
   // En producción, cualquier dirección *.vercel.app (roodada-d4fa, roodada-dhth…) se manda a roodada.com

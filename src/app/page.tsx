@@ -9,7 +9,13 @@ import type { Bike, Category } from "@/lib/catalog/types";
 import { CATEGORY_LABEL } from "@/lib/format";
 import { siteJsonLd } from "@/lib/seo";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+// Título con lo que la gente busca (28-11-2026): «comparador de bicicletas» y «elegir bici». El lema sigue en el H1
+export const metadata: Metadata = {
+  title: { absolute: "Roodada · Comparador de bicicletas y guía para elegir bici" },
+  description:
+    "Compara bicis de carretera, gravel, montaña, urbanas y eléctricas con datos reales: tu talla según tu altura, componentes, peso y precio en cada tienda.",
+  alternates: { canonical: "/" },
+};
 
 const n = (v: number) => v.toLocaleString("es-ES", { useGrouping: "always" });
 

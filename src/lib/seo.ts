@@ -37,10 +37,38 @@ export function productJsonLd(
   b: Pick<Bike, "slug" | "brand" | "name" | "modelName" | "modelYear" | "category" | "specs" | "weightG" | "priceState" | "imageUrl">,
   photos: { url: string }[],
   offer: Offer,
+  /** Otras tiendas con precio en € (ya con el envío): con alguna, la oferta pasa a AggregateOffer con el rango */
+  others: { priceCents: number | null; inStock: boolean }[] = [],
 ) {
   const url = abs(`/bici/${b.slug}`);
   const images = [...new Set([b.imageUrl, ...photos.map((p) => p.url)])].filter(Boolean).slice(0, 5).map(abs);
   const withOffer = offer && offer.priceCents !== null && b.priceState === "ok";
+  const extra = others.filter((o) => o.priceCents !== null && o.priceCents > 0);
+  const ofertaJsonLd = (): Record<string, unknown> | undefined => {
+    if (!withOffer) return undefined;
+    if (extra.length > 0) {
+      const precios = [offer.priceCents!, ...extra.map((o) => o.priceCents!)];
+      return {
+        "@type": "AggregateOffer",
+        url,
+        priceCurrency: "EUR",
+        lowPrice: (Math.min(...precios) / 100).toFixed(2),
+        highPrice: (Math.max(...precios) / 100).toFixed(2),
+        offerCount: precios.length,
+        availability: offer.inStock || extra.some((o) => o.inStock) ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        itemCondition: "https://schema.org/NewCondition",
+      };
+    }
+    return {
+      "@type": "Offer",
+      url,
+      price: (offer.priceCents! / 100).toFixed(2),
+      priceCurrency: "EUR",
+      availability: offer.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "Organization", name: offer.store },
+    };
+  };
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -52,19 +80,8 @@ export function productJsonLd(
     category: `Bicicletas > ${CATEGORY_LABEL[b.category]} > ${kindOf(b)}`,
     ...(b.modelYear ? { releaseDate: String(b.modelYear) } : {}),
     ...(b.weightG ? { weight: { "@type": "QuantitativeValue", value: Math.round(b.weightG / 100) / 10, unitCode: "KGM" } } : {}),
-    ...(withOffer
-      ? {
-          offers: {
-            "@type": "Offer",
-            url,
-            price: (offer.priceCents! / 100).toFixed(2),
-            priceCurrency: "EUR",
-            availability: offer.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-            itemCondition: "https://schema.org/NewCondition",
-            seller: { "@type": "Organization", name: offer.store },
-          },
-        }
-      : {}),
+    // Siempre está la clave (undefined sin precio fiable): JSON.stringify la quita
+    offers: ofertaJsonLd(),
   };
 }
 
@@ -96,6 +113,22 @@ export function siteJsonLd() {
       inLanguage: "es-ES",
     },
   ];
+}
+
+/** El recomendador como aplicación web gratuita: así lo entienden Google y los buscadores de IA */
+export function guiaJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Recomendador de bicis de Roodada",
+    url: abs("/guia"),
+    applicationCategory: "LifestyleApplication",
+    operatingSystem: "Web",
+    inLanguage: "es-ES",
+    description: "Unas pocas preguntas sobre tu uso, tu altura y tu presupuesto, y te dice qué bicis te encajan, en qué talla y por qué.",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+    publisher: { "@type": "Organization", name: SITE_NAME, url: siteUrl() },
+  };
 }
 
 /** El JSON-LD dentro de un <script>, escapando «<» para que ningún texto pueda cerrar la etiqueta */

@@ -141,7 +141,13 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
       {/* Para Google y los buscadores de IA: qué producto es, su precio y dónde está en la web */}
       <JsonLd
         data={[
-          productJsonLd(bike, photos, offer ? { priceCents: offer.priceCents, inStock: offer.inStock, store: offer.store } : null),
+          productJsonLd(
+            bike,
+            photos,
+            offer ? { priceCents: offer.priceCents, inStock: offer.inStock, store: offer.store } : null,
+            // Mismo precio que se enseña en la fila de cada tienda: con el envío incluido
+            otras.map((o) => ({ priceCents: o.priceCents, inStock: o.inStock })),
+          ),
           breadcrumbJsonLd([
             { name: "Bicis", path: "/bicis" },
             { name: CATEGORY_LABEL[bike.category], path: categoryPath(bike.category) },

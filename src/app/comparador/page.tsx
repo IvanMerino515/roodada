@@ -22,6 +22,8 @@ import type { Bike } from "@/lib/catalog/types";
 export const metadata: Metadata = {
   title: "Comparador de bicicletas",
   description: "Filtra más de 1.600 bicis por tipo, precio, marca y material, y compara hasta cuatro lado a lado.",
+  // Con filtros, la misma página: la canónica es siempre la de sin filtros (y next.config.ts pone noindex)
+  alternates: { canonical: "/comparador" },
 };
 
 const PRICE_STEPS = [500, 1000, 1500, 2000, 3000, 5000, 8000];

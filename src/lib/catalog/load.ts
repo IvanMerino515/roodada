@@ -263,6 +263,35 @@ export async function getSlugs(): Promise<string[]> {
   return rows.map((r) => r.slug);
 }
 
+/**
+ * Fecha de último cambio de cada ficha, para el `lastmod` del sitemap (28-11-2026): la más reciente entre la
+ * creación o actualización de la bici y la creación o el cambio de precio de sus ofertas. Así Google y Bing
+ * vuelven antes a las fichas que han cambiado. Dos consultas de pocas columnas, una vez al día.
+ */
+export async function getFechasFichas(): Promise<Map<string, string>> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("catalogo");
+  const [variantes, ofertas] = await Promise.all([
+    selectAll<{ id: number; slug: string; created_at: string | null; updated_at: string | null }>("variants", "id,slug,created_at,updated_at", "id"),
+    selectAll<{ variant_id: number; created_at: string | null; price_changed_at: string | null }>("offers", "id,variant_id,created_at,price_changed_at", "id"),
+  ]);
+  const ultima = new Map<number, string>();
+  const anota = (id: number, ...fechas: (string | null)[]) => {
+    for (const f of fechas) if (f && f > (ultima.get(id) ?? "")) ultima.set(id, f);
+  };
+  for (const v of variantes) anota(v.id, v.created_at, v.updated_at);
+  for (const o of ofertas) anota(o.variant_id, o.created_at, o.price_changed_at);
+  return new Map(variantes.flatMap((v) => (ultima.has(v.id) ? [[v.slug, ultima.get(v.id)!] as const] : [])));
+}
+
+/**
+ * Algunas marcas cuelgan en la galería insignias e iconos que se guardaron como fotos (28-11-2026: 199 de BH en
+ * /web/img/: garantía del motor, Bosch, iButton…). No son la bici: ni en la galería ni en los datos para Google.
+ */
+const NO_ES_FOTO = /\/web\/img\//i;
+const esFotoDeBici = (url: string | null) => !!url && !NO_ES_FOTO.test(url);
+
 export type BikeDetail = {
   photos: { url: string; alt: string | null }[];
   geometryImage: string | null;
@@ -331,7 +360,7 @@ export async function getBikeDetail(id: number): Promise<BikeDetail> {
   const [media, sizes, components, offers, variant] = results;
   for (const r of results) if (r.error) throw new Error(r.error.message);
 
-  const photos = (media.data ?? []).filter((m) => m.kind === "foto").map((m) => ({ url: m.source_url as string, alt: m.alt_es as string | null }));
+  const photos = (media.data ?? []).filter((m) => m.kind === "foto" && esFotoDeBici(m.source_url as string)).map((m) => ({ url: m.source_url as string, alt: m.alt_es as string | null }));
   // La mejor oferta: primero en stock, luego con precio en €, luego la más barata
   const all = (offers.data ?? []) as unknown as OfferRow[];
   // Precio principal: la web oficial de la marca. Si no hay oferta de la marca, la mejor de cualquier tienda
