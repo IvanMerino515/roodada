@@ -134,3 +134,64 @@ describe("tipo de Roodador", () => {
     expect(novato).not.toEqual(experto);
   });
 });
+
+describe("fase 2: avanzado y experto", () => {
+  const base: Answers = { uso: "carretera", electrica: "no", presupuesto: 4000, altura: 178, nivel: "experto", prioridades: [] };
+
+  it("los imprescindibles son obligatorios", () => {
+    const { results } = recommend(bikes, { ...base, imprescindibles: ["carbono", "hidraulico"] });
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.bike.frameMaterial).toBe("carbono");
+      expect(r.bike.specs.brakes).toBe("disco_hidraulico");
+    }
+  });
+
+  it("la marca del grupo y las marcas descartadas filtran", () => {
+    const first = recommend(bikes, base).results[0].bike.brandSlug;
+    const { results } = recommend(bikes, { ...base, grupo: ["shimano"], descartar: [first] });
+    for (const r of results) {
+      expect(r.bike.specs.groupsetBrand).toBe("Shimano");
+      expect(r.bike.brandSlug).not.toBe(first);
+    }
+  });
+
+  it("con su bici actual: no se la recomienda y compara con ella", () => {
+    const mine = bikes.find((b) => b.category === "bici-carretera" && b.weightG !== null && b.sizes.some((z) => z.stackMm && z.reachMm))!;
+    const { results } = recommend(bikes, { ...base, bici: mine.slug });
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) expect(r.bike.modelId).not.toBe(mine.modelId);
+    expect(results.some((r) => r.parts.geometria !== undefined)).toBe(true);
+    expect([...results.flatMap((r) => [...r.pros, ...r.cons])].join(" ")).toMatch(/tu /);
+  });
+
+  it("el terreno cambia lo que cuenta", async () => {
+    const { effectivePriorities } = await import("../score");
+    expect(effectivePriorities({ ...base, nivel: "avanzado", terreno: "llano" }).has("aero")).toBe(true);
+    expect(effectivePriorities({ ...base, nivel: "avanzado", terreno: "puertos" }).has("ligereza")).toBe(true);
+    // En montaña no hay terreno
+    expect(effectivePriorities({ ...base, uso: "montana-tecnica", terreno: "llano" }).has("aero")).toBe(false);
+  });
+});
+
+describe("fase 3: según el uso", () => {
+  it("ciudad: cuestas sin motor y escaleras piden ligereza y plegable", async () => {
+    const { effectivePriorities } = await import("../score");
+    const a: Answers = { uso: "ciudad", electrica: "no", presupuesto: 1500, altura: 170, nivel: "novato", prioridades: [], cuestas: "si", guardar: "escaleras" };
+    const p = effectivePriorities(a);
+    expect(p.has("ligereza")).toBe(true);
+    expect(p.has("plegable")).toBe(true);
+    const { results } = recommend(bikes, a);
+    for (const r of results) expect(r.cons.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("eléctrica: los km por salida se cruzan con la autonomía oficial", () => {
+    const a: Answers = { uso: "ciudad", electrica: "si", presupuesto: 4000, altura: 170, nivel: "curioso", prioridades: [], salida: 60 };
+    const { results } = recommend(bikes, a);
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.parts).toHaveProperty("alcance");
+      if (r.bike.specs.rangeKm === null) expect(r.parts.alcance).toBeNull();
+    }
+  });
+});

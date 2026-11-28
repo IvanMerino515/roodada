@@ -1,5 +1,7 @@
-// Las preguntas de la guía, en orden: tipo de Roodador, eléctrica, presupuesto, uso, altura y prioridades.
-// Avanzado y experto ven además los usos detallados, la entrepierna (opcional) y las prioridades. Única fuente para el formulario,
+// Las preguntas de la guía, en orden: tipo de Roodador, eléctrica, presupuesto, uso, altura, detalles del uso
+// (ciudad: km, cuestas y dónde la guardas; eléctrica: km por salida), tu bici actual, terreno, prioridades y filtros.
+// Avanzado y experto ven además los usos detallados, la entrepierna (opcional), su bici actual (y el experto, su
+// stack y reach), el terreno, las prioridades y los imprescindibles y descartes. Única fuente para el formulario,
 // la URL de resultados (?uso=…&electrica=…) y el algoritmo.
 import { z } from "zod";
 
@@ -63,6 +65,62 @@ export const HEIGHT = { min: 90, max: 215 } as const;
 /** Entrepierna: opcional, solo para avanzado y experto */
 export const INSEAM = { min: 40, max: 110 } as const;
 
+// ─── Fase 2: avanzado y experto ───
+
+/** Terreno: cambia lo que pesa en la nota (ligereza, aerodinámica, postura, potenciómetro) */
+export const TERRENOS = {
+  puertos: { label: "Puertos y subidas", hint: "Lo que más cuenta es el peso" },
+  llano: { label: "Llano y rápido", hint: "Rodar a alta velocidad: cuenta la aerodinámica" },
+  grupeta: { label: "Grupeta", hint: "Salidas en grupo a ritmo alto" },
+  competicion: { label: "Competición", hint: "Carreras y marchas a tope" },
+} as const;
+export type TerrenoKey = keyof typeof TERRENOS;
+/** Solo se pregunta el terreno en carretera y gravel */
+export const terrenoApplies = (uso?: UseKey) =>
+  uso === "carretera" || uso === "carretera-rapida" || uso === "carretera-comoda" || uso === "gravel";
+
+/** Imprescindibles: filtros duros (si se marca, las que no lo tienen no salen) */
+export const IMPRESCINDIBLES = {
+  electronico: "Cambio electrónico",
+  carbono: "Cuadro de carbono",
+  potenciometro: "Potenciómetro de serie",
+  hidraulico: "Frenos de disco hidráulicos",
+  tubeless: "Ruedas tubeless",
+} as const;
+export type ImprescindibleKey = keyof typeof IMPRESCINDIBLES;
+
+/** Marca del grupo de transmisión (vacío = cualquiera) */
+export const GRUPOS = { shimano: "Shimano", sram: "SRAM", campagnolo: "Campagnolo" } as const;
+export type GrupoKey = keyof typeof GRUPOS;
+
+/** Geometría de tu bici actual (mm), para el experto */
+export const STACK = { min: 450, max: 700 } as const;
+export const REACH = { min: 330, max: 450 } as const;
+
+// ─── Fase 3: según el uso ───
+
+/** Ciudad y paseo: km al día (ida y vuelta) */
+export const KM_DIA = {
+  corto: { label: "Menos de 5 km", km: 3 },
+  medio: { label: "De 5 a 15 km", km: 10 },
+  largo: { label: "Más de 15 km", km: 20 },
+} as const;
+export type KmDiaKey = keyof typeof KM_DIA;
+
+export const CUESTAS = { si: "Sí, hay cuestas", no: "No, es llano" } as const;
+export type CuestasKey = keyof typeof CUESTAS;
+
+export const GUARDAR = {
+  garaje: { label: "Garaje o trastero", hint: "Sin subirla a mano" },
+  ascensor: { label: "En casa, con ascensor", hint: "" },
+  escaleras: { label: "Hay que subirla por escaleras", hint: "O llevarla en el tren o a la oficina" },
+} as const;
+export type GuardarKey = keyof typeof GUARDAR;
+export const usoCiudad = (uso?: UseKey) => uso === "ciudad" || uso === "paseo";
+
+/** Eléctrica: km por salida, para cruzarlo con la autonomía que publica la marca */
+export const SALIDA_KM = [30, 60, 100, 150] as const;
+
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 
 export const answersSchema = z.object({
@@ -73,14 +131,31 @@ export const answersSchema = z.object({
   nivel: z.enum(keys(LEVELS)),
   prioridades: z.array(z.enum(keys(PRIORITIES))).max(MAX_PRIORITIES),
   entrepierna: z.coerce.number().int().min(INSEAM.min).max(INSEAM.max).optional(),
+  // Fase 2 (avanzado y experto)
+  bici: z.string().regex(/^[a-z0-9-]{1,120}$/).optional(),
+  stack: z.coerce.number().int().min(STACK.min).max(STACK.max).optional(),
+  reach: z.coerce.number().int().min(REACH.min).max(REACH.max).optional(),
+  terreno: z.enum(keys(TERRENOS)).optional(),
+  imprescindibles: z.array(z.enum(keys(IMPRESCINDIBLES))).default([]),
+  grupo: z.array(z.enum(keys(GRUPOS))).default([]),
+  descartar: z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(30).default([]),
+  // Fase 3 (según el uso)
+  km: z.enum(keys(KM_DIA)).optional(),
+  cuestas: z.enum(keys(CUESTAS)).optional(),
+  guardar: z.enum(keys(GUARDAR)).optional(),
+  salida: z.coerce.number().int().min(10).max(300).optional(),
 });
 
-export type Answers = z.infer<typeof answersSchema>;
+type Parsed = z.infer<typeof answersSchema>;
+/** Las listas de la fase 2 son opcionales al construir respuestas a mano (pruebas, guía): vacías = sin filtro */
+export type Answers = Omit<Parsed, "imprescindibles" | "grupo" | "descartar"> &
+  Partial<Pick<Parsed, "imprescindibles" | "grupo" | "descartar">>;
 
 /** Lee las respuestas de la URL. Devuelve null si falta o sobra algo (se vuelve a la guía). */
 export function parseAnswers(params: Record<string, string | string[] | undefined>): Answers | null {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const prioridades = one(params.prioridades);
+  const list = (v: string | string[] | undefined) => (one(v) ? one(v)!.split(",").filter(Boolean) : []);
   const parsed = answersSchema.safeParse({
     uso: one(params.uso),
     electrica: one(params.electrica),
@@ -89,8 +164,23 @@ export function parseAnswers(params: Record<string, string | string[] | undefine
     nivel: one(params.nivel),
     prioridades: prioridades ? prioridades.split(",").filter(Boolean) : [],
     entrepierna: one(params.entrepierna) || undefined,
+    bici: one(params.bici) || undefined,
+    stack: one(params.stack) || undefined,
+    reach: one(params.reach) || undefined,
+    terreno: one(params.terreno) || undefined,
+    imprescindibles: list(params.imprescindibles),
+    grupo: list(params.grupo),
+    descartar: list(params.descartar),
+    km: one(params.km) || undefined,
+    cuestas: one(params.cuestas) || undefined,
+    guardar: one(params.guardar) || undefined,
+    salida: one(params.salida) || undefined,
   });
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  // Listas vacías fuera: sin filtro es lo mismo que no decir nada
+  const out: Answers = { ...parsed.data };
+  for (const k of ["imprescindibles", "grupo", "descartar"] as const) if (!out[k]?.length) delete out[k];
+  return out;
 }
 
 export function answersToSearch(a: Answers): string {
@@ -103,6 +193,8 @@ export function answersToSearch(a: Answers): string {
   });
   if (a.prioridades.length) p.set("prioridades", a.prioridades.join(","));
   if (a.entrepierna) p.set("entrepierna", String(a.entrepierna));
+  for (const k of ["bici", "stack", "reach", "terreno", "km", "cuestas", "guardar", "salida"] as const) if (a[k]) p.set(k, String(a[k]));
+  for (const k of ["imprescindibles", "grupo", "descartar"] as const) if (a[k]?.length) p.set(k, a[k]!.join(","));
   return p.toString();
 }
 

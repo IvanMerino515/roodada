@@ -12,7 +12,9 @@ import { alturaTramo, presupuestoTramo } from "@/lib/actividad/eventos";
 import { getCatalog } from "@/lib/catalog/load";
 import { eur, priceLabel } from "@/lib/format";
 import { recommend, ROLE_LABELS, type Recommendation } from "@/lib/recommender";
-import { answersToSearch, ELECTRIC, LEVELS, PRIORITIES, USES, parseAnswers, type Answers } from "@/lib/recommender/questions";
+import {
+  answersToSearch, CUESTAS, ELECTRIC, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, PRIORITIES, TERRENOS, USES, parseAnswers, type Answers,
+} from "@/lib/recommender/questions";
 
 export const metadata: Metadata = {
   title: "Tus bicis recomendadas",
@@ -63,6 +65,9 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           presupuesto: presupuestoTramo(answers.presupuesto),
           altura: alturaTramo(answers.altura),
           prioridades: answers.prioridades,
+          terreno: answers.terreno ?? null,
+          imprescindibles: answers.imprescindibles ?? [],
+          con_bici_actual: Boolean(answers.bici),
         }}
       />
       <div className="wrap grid-swiss gap-y-2 pt-4 pb-3 items-end">
@@ -83,7 +88,8 @@ async function Results({ params }: { params: Record<string, string | string[] | 
         <div className="wrap grid-swiss py-8">
           <p className="col-span-4 md:col-span-6 font-display text-h2">Ninguna bici encaja con todo.</p>
           <p className="col-span-4 md:col-span-6 mt-2">
-            Prueba a subir el presupuesto, a cambiar si la quieres eléctrica o a revisar tu altura.{" "}
+            Prueba a subir el presupuesto, a cambiar si la quieres eléctrica, a revisar tu altura
+            {answers.imprescindibles?.length || answers.grupo?.length || answers.descartar?.length ? " o a quitar algún imprescindible o descarte" : ""}.{" "}
             <Link href="/guia" className="link">Cambiar respuestas</Link>
           </p>
         </div>
@@ -182,12 +188,23 @@ function Summary({ answers: a }: { answers: Answers }) {
     ["Altura", `${a.altura} cm`, `Mides ${a.altura} cm`],
     ...(a.entrepierna ? [["Entrepierna", `${a.entrepierna} cm`, `entrepierna ${a.entrepierna} cm`] as Item] : []),
     ...(a.prioridades.length ? [["Prioridad", a.prioridades.map((p) => PRIORITIES[p].label).join(", ")] as Item] : []),
+    ...(a.km ? [["Al día", KM_DIA[a.km].label] as Item] : []),
+    ...(a.cuestas ? [["Cuestas", CUESTAS[a.cuestas]] as Item] : []),
+    ...(a.guardar ? [["Guardar", GUARDAR[a.guardar].label] as Item] : []),
+    ...(a.salida ? [["Por salida", `${a.salida} km`, `${a.salida} km por salida`] as Item] : []),
+    ...(a.bici ? [["Tu bici", "Comparada con la tuya", "Comparada con tu bici"] as Item] : []),
+    ...(a.stack && a.reach ? [["Geometría", `${a.stack} / ${a.reach} mm`, `Stack ${a.stack} / reach ${a.reach}`] as Item] : []),
+    ...(a.terreno ? [["Terreno", TERRENOS[a.terreno].label] as Item] : []),
+    ...((a.imprescindibles ?? []).length || (a.grupo ?? []).length
+      ? [["Imprescindible", [...(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k]), ...(a.grupo ?? []).map((k) => GRUPOS[k])].join(", ")] as Item]
+      : []),
+    ...((a.descartar ?? []).length ? [["Descartadas", `${a.descartar!.length} marcas`] as Item] : []),
   ];
   // En móvil, una línea de valores ("Novato · 1.500 € · Ciudad…") para no empujar las bicis bajo el pliegue;
   // desde lg, la barra con etiqueta y valor como la de filtros del catálogo
   return (
     <div className="border-y border-border flex items-stretch">
-      <dl className="flex-1 flex flex-wrap items-center gap-x-1 px-2 py-1 m-0 lg:flex-nowrap lg:gap-0 lg:p-0">
+      <dl className="flex-1 flex flex-wrap items-center gap-x-1 px-2 py-1 m-0 lg:gap-0 lg:p-0">
         {items.map(([k, v, alone], i) => (
           <div key={k} className="flex items-center gap-1 lg:min-h-6 lg:px-2 lg:border-r border-border">
             <dt className="eyebrow sr-only lg:not-sr-only">{k}:</dt>

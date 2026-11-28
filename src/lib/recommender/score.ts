@@ -1,5 +1,5 @@
 // Puntuación 0–100 de cada candidata (docs/data/ANALISIS.md §7).
-import type { Answers, PriorityKey } from "./questions";
+import { terrenoApplies, usoCiudad, type Answers, type PriorityKey } from "./questions";
 import { componentsScore } from "./quality";
 import { percentile, sortedValues } from "./percentile";
 import type { Candidate } from "./filters";
@@ -9,10 +9,18 @@ import {
 } from "./weights";
 
 /**
- * "rendimiento" y "potencia" no se eligen: son las prioridades implícitas de quien compite
- * (postura deportiva, lo contrario de comodidad, y potenciómetro de serie)
+ * Además de las prioridades que se eligen, cuentan otras que salen de las respuestas:
+ * - rendimiento y potencia: quien compite (postura deportiva y potenciómetro de serie)
+ * - aero: terreno llano (bicis aero y de triatlón)
+ * - geometria: parecido con la geometría de su bici actual (o el stack y reach que dio)
+ * - alcance: autonomía que publica la marca frente a los km que quiere hacer por salida
+ * - par: motor con fuerza para las cuestas (eléctrica en ciudad)
+ * - plegable: si hay que subirla por escaleras o llevarla en el tren
  */
-export type ScoreKey = PriorityKey | "rendimiento" | "potencia";
+export type ScoreKey = PriorityKey | "rendimiento" | "potencia" | "aero" | "geometria" | "alcance" | "par" | "plegable";
+
+/** La geometría de referencia (su bici actual en su talla, o la que nos dio) */
+export type Reference = { stackMm: number | null; reachMm: number | null };
 
 export type Scored = Candidate & {
   score: number;
@@ -30,11 +38,44 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
   const level = LEVEL_PRIORITIES[a.nivel];
   const chosen: ScoreKey[] = a.prioridades.length ? a.prioridades : level.base;
   const out = new Map<ScoreKey, number>(chosen.map((k) => [k, PRIORITY_WEIGHT.elegida]));
-  for (const k of level.implicitas) {
-    // el experto que además pide comodidad: se respeta lo que ha elegido
-    if (k === "rendimiento" && out.has("comodidad")) continue;
-    if (!out.has(k)) out.set(k, PRIORITY_WEIGHT.implicita);
+  const add = (k: ScoreKey, w: number = PRIORITY_WEIGHT.implicita) => {
+    // quien pide comodidad no quiere postura de competición: se respeta lo que ha elegido
+    if (k === "rendimiento" && out.has("comodidad")) return;
+    if (!out.has(k)) out.set(k, w);
+  };
+  for (const k of level.implicitas) add(k);
+  // Lo que sale de una respuesta concreta (terreno, cuestas, dónde la guarda…) pesa como lo elegido
+  const said = (k: ScoreKey) => {
+    if (k === "rendimiento" && out.has("comodidad")) return;
+    out.set(k, Math.max(out.get(k) ?? 0, PRIORITY_WEIGHT.elegida));
+  };
+
+  // Terreno (carretera y gravel)
+  const terreno = terrenoApplies(a.uso) ? a.terreno : undefined;
+  if (terreno === "puertos") said("ligereza");
+  if (terreno === "llano") said("aero");
+  if (terreno === "grupeta") {
+    said("rendimiento");
+    said("componentes");
   }
+  if (terreno === "competicion") {
+    said("rendimiento");
+    said("ligereza");
+    said("potencia");
+  }
+
+  // Ciudad y paseo
+  const ciudad = usoCiudad(a.uso);
+  if (ciudad && a.cuestas === "si") said(a.electrica === "no" ? "ligereza" : "par");
+  if (ciudad && a.guardar === "escaleras") {
+    said("plegable");
+    said("ligereza");
+  }
+  if (ciudad && a.km === "largo") said(a.electrica === "no" ? "comodidad" : "autonomia");
+
+  // Lo que nos ha dado con un dato concreto cuenta como elegido
+  if (a.salida && a.electrica !== "no" && a.uso !== "infantil") out.set("alcance", PRIORITY_WEIGHT.elegida);
+  if (a.bici || (a.stack && a.reach)) out.set("geometria", PRIORITY_WEIGHT.elegida);
   return out;
 }
 
@@ -43,7 +84,7 @@ const avg = (xs: (number | null)[]) => {
   return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
 };
 
-export function scoreCandidates(candidates: Candidate[], a: Answers): Scored[] {
+export function scoreCandidates(candidates: Candidate[], a: Answers, ref: Reference | null = null): Scored[] {
   const priorities = effectivePriorities(a);
   // Comodidad y paso de rueda se comparan con las bicis que compiten por esta respuesta
   const ratios = sortedValues(candidates.map((c) => uprightRatio(c.sizeFit.size)));
@@ -54,7 +95,7 @@ export function scoreCandidates(candidates: Candidate[], a: Answers): Scored[] {
     const uprightPct = percentile(ratios, uprightRatio(c.sizeFit.size));
     const parts: Partial<Record<ScoreKey, number | null>> = {};
     for (const key of priorities.keys()) {
-      parts[key] = partScore(key, c, a, uprightPct, maxTyres);
+      parts[key] = partScore(key, c, a, uprightPct, maxTyres, ref);
     }
 
     let sum = 0;
@@ -86,11 +127,13 @@ export function scoreCandidates(candidates: Candidate[], a: Answers): Scored[] {
 
 function partScore(
   key: ScoreKey,
-  { bike }: Candidate,
+  c: Candidate,
   a: Answers,
   uprightPct: number | null,
   maxTyres: number[],
+  ref: Reference | null,
 ): number | null {
+  const { bike } = c;
   const s = bike.specs;
   switch (key) {
     case "comodidad":
@@ -112,5 +155,31 @@ function partScore(
     case "potencia":
       // Solo tiene sentido en bicis de deporte
       return bike.category === "bici-urbana" || bike.category === "bici-infantil" ? null : s.powerMeter ? 1 : 0;
+    case "aero":
+      if (bike.category !== "bici-carretera" && bike.category !== "bici-gravel") return null;
+      return s.discipline === "aero" || s.discipline === "triatlon" ? 1 : s.discipline === "competicion" ? 0.5 : 0;
+    case "geometria":
+      return geometryScore(c.sizeFit.size, ref);
+    case "alcance": {
+      if (!bike.electric || !a.salida || s.rangeKm === null) return null;
+      return s.rangeKm >= a.salida * 1.25 ? 1 : s.rangeKm >= a.salida ? 0.6 : 0;
+    }
+    case "par":
+      // 40 Nm o menos = 0; 85 Nm o más = 1
+      return bike.electric && s.motorTorqueNm !== null ? Math.max(0, Math.min(1, (s.motorTorqueNm - 40) / 45)) : null;
+    case "plegable":
+      return bike.category === "bici-urbana" ? (s.discipline === "plegable" ? 1 : 0) : null;
   }
+}
+
+/** Distancia (mm) entre la geometría de una talla y la de referencia; null sin datos */
+export function geometryDistance(size: Candidate["sizeFit"]["size"], ref: Reference | null): number | null {
+  if (!ref || ref.stackMm === null || ref.reachMm === null || size.stackMm === null || size.reachMm === null) return null;
+  return Math.hypot(size.stackMm - ref.stackMm, size.reachMm - ref.reachMm);
+}
+
+/** A 0 mm = 1; a 40 mm o más = 0 */
+function geometryScore(size: Candidate["sizeFit"]["size"], ref: Reference | null): number | null {
+  const d = geometryDistance(size, ref);
+  return d === null ? null : Math.max(0, 1 - d / 40);
 }

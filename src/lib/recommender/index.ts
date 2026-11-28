@@ -3,7 +3,8 @@ import type { Bike } from "../catalog/types";
 import { explainAll, type Explanation } from "./explain";
 import { filterCandidates, funnelCounts } from "./filters";
 import type { Answers } from "./questions";
-import { effectivePriorities, scoreCandidates, type Scored } from "./score";
+import { effectivePriorities, scoreCandidates, type Reference, type Scored } from "./score";
+import { fitSize } from "./sizing";
 import { MAX_PER_MODEL, RESULTS, ROLES } from "./weights";
 
 /** El papel de cada bici en los resultados: por qué está en la lista */
@@ -19,6 +20,17 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 };
 
 export type Recommendation = Scored & Explanation & { role: RoleKey };
+
+/** Su bici actual (si la dijo y está en el catálogo) y su geometría de referencia */
+export type Mine = { bike: Bike | null; ref: Reference | null };
+
+export function mineFrom(bikes: Bike[], a: Answers): Mine {
+  const bike = a.bici ? (bikes.find((b) => b.slug === a.bici) ?? null) : null;
+  // El stack y reach que nos dé el experto mandan; si no, los de su bici en la talla que le toca
+  if (a.stack && a.reach) return { bike, ref: { stackMm: a.stack, reachMm: a.reach } };
+  const size = bike ? fitSize(bike.sizes, a.altura, a.entrepierna)?.size : null;
+  return { bike, ref: size ? { stackMm: size.stackMm, reachMm: size.reachMm } : null };
+}
 
 export type RecommendResult = {
   results: Recommendation[];
@@ -48,7 +60,8 @@ export function stretchGains(r: Scored, top: Scored, a: Answers): string[] {
  * `limit` por encima de RESULTS.max desactiva los papeles y el recorte: devuelve todas por puntuación (pruebas).
  */
 export function recommend(bikes: Bike[], answers: Answers, limit: number = RESULTS.max): RecommendResult {
-  const scored = scoreCandidates(filterCandidates(bikes, answers), answers).sort(byScore);
+  const mine = mineFrom(bikes, answers);
+  const scored = scoreCandidates(filterCandidates(bikes, answers, mine.bike?.modelId), answers, mine.ref).sort(byScore);
   const inBudget = scored.filter((r) => !r.overBudget);
   const funnel = funnelCounts(bikes, answers);
 
@@ -65,7 +78,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
   if (limit > RESULTS.max) {
     const all = firstOfModel(scored).slice(0, limit);
     const roles = all.map((_, i): RoleKey => (i === 0 ? "encaja" : "otra"));
-    return { results: explainAll(all, roles, answers), matched: inBudget.length, funnel };
+    return { results: explainAll(all, roles, answers, mine), matched: inBudget.length, funnel };
   }
 
   const pool = firstOfModel(inBudget);
@@ -77,7 +90,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
   if (!top) {
     // Nada cabe en el presupuesto: solo lo que se pasa un poco, si lo hay
     const over = firstOfModel(overPool).slice(0, RESULTS.min);
-    return { results: explainAll(over, over.map(() => "estira" as const), answers), matched: 0, funnel };
+    return { results: explainAll(over, over.map(() => "estira" as const), answers, mine), matched: 0, funnel };
   }
   picks.push({ r: top, role: "encaja" });
   const close = (r: Scored) => r.score >= top.score - ROLES.gap;
@@ -118,6 +131,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
       picks.map((p) => p.r),
       picks.map((p) => p.role),
       answers,
+      mine,
     ),
     matched: inBudget.length,
     funnel,
