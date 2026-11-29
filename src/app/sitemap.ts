@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { getCatalog, getFechasFichas, getSlugs } from "@/lib/catalog/load";
+import { GUIAS } from "@/lib/guias";
 import { aLaVenta, allLandings, marcaTipoLandings, MIN_BICIS } from "@/lib/landings";
 
 const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -16,6 +17,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${site}/guia`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${site}/comparador`, changeFrequency: "daily", priority: 0.8 },
     { url: `${site}/talla-bicicleta`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${site}/guias`, changeFrequency: "weekly", priority: 0.8 },
+    ...GUIAS.map((g) => ({ url: `${site}/guias/${g.slug}`, lastModified: g.actualizada, changeFrequency: "monthly" as const, priority: 0.8 })),
     { url: `${site}/bicis`, changeFrequency: "weekly", priority: 0.8 },
     ...allLandings(bikes).map((l) => ({ url: `${site}/bicis/${l.ruta.join("/")}`, changeFrequency: "weekly" as const, priority: 0.8 })),
     { url: `${site}/marcas`, changeFrequency: "weekly", priority: 0.7 },
