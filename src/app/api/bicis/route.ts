@@ -1,12 +1,14 @@
 // Ayudas de la guía para el Roodador avanzado y experto:
 // - ?q=tarmac&uso=carretera → buscar su bici actual en el catálogo (máx. 8, con o sin stock)
-// - ?marcas=1&uso=…&electrica=…&presupuesto=… → marcas que tienen bicis para lo que busca (para descartar)
+// - ?marcas=1&uso=…&electrica=…&presupuesto=… → marcas que tienen bicis para lo que busca (para descartar) y, para
+//   cada imprescindible y marca de grupo, cuántas caben en el presupuesto y desde cuánto empiezan (para avisar
+//   «con este presupuesto el potenciómetro se queda fuera: la primera empieza en 3.000 €»)
 // Solo devuelve nombres y slugs, nunca el catálogo entero.
 import { z } from "zod";
 
 import { getCatalog } from "@/lib/catalog/load";
-import { matchesElectric, matchesUse } from "@/lib/recommender/filters";
-import { ELECTRIC, USES } from "@/lib/recommender/questions";
+import { HAS, matchesElectric, matchesUse } from "@/lib/recommender/filters";
+import { ELECTRIC, GRUPOS, IMPRESCINDIBLES, USES, type GrupoKey, type ImprescindibleKey } from "@/lib/recommender/questions";
 
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 
@@ -31,16 +33,29 @@ export async function GET(request: Request) {
 
   if (marcas) {
     const counts = new Map<string, { slug: string; name: string; n: number }>();
+    type Disp = { n: number; desde: number | null };
+    const imprescindibles = Object.fromEntries((Object.keys(IMPRESCINDIBLES) as ImprescindibleKey[]).map((k) => [k, { n: 0, desde: null } as Disp]));
+    const grupos = Object.fromEntries((Object.keys(GRUPOS) as GrupoKey[]).map((k) => [k, { n: 0, desde: null } as Disp]));
+    const tally = (d: Disp, b: (typeof bikes)[number]) => {
+      if (!presupuesto || b.priceCents <= presupuesto * 100) d.n++;
+      const eur = b.priceCents / 100;
+      if (d.desde === null || eur < d.desde) d.desde = eur;
+    };
     for (const b of bikes) {
-      if (!b.inStock) continue;
+      if (!b.inStock || b.priceCents <= 0) continue;
       if (uso && !matchesUse(b, uso)) continue;
       if (electrica && uso !== "infantil" && !matchesElectric(b, electrica)) continue;
+      for (const k of Object.keys(imprescindibles) as ImprescindibleKey[]) if (HAS[k](b)) tally(imprescindibles[k], b);
+      for (const k of Object.keys(grupos) as GrupoKey[]) if (b.specs.groupsetBrand === GRUPOS[k]) tally(grupos[k], b);
       if (presupuesto && b.priceCents > presupuesto * 110) continue;
       const m = counts.get(b.brandSlug) ?? { slug: b.brandSlug, name: b.brand, n: 0 };
       m.n++;
       counts.set(b.brandSlug, m);
     }
-    return Response.json({ marcas: [...counts.values()].sort((x, y) => y.n - x.n || x.name.localeCompare(y.name, "es")) }, cache);
+    return Response.json(
+      { marcas: [...counts.values()].sort((x, y) => y.n - x.n || x.name.localeCompare(y.name, "es")), imprescindibles, grupos },
+      cache,
+    );
   }
 
   if (!q) return Response.json({ bicis: [] }, cache);

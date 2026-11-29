@@ -4,10 +4,11 @@
 // Todo sale de datos publicados; lo que falta se dice, no se rellena.
 import type { Bike } from "../catalog/types";
 import { label } from "../format";
-import type { Mine, RoleKey } from "./index";
-import { LEVELS, PRIORITIES, type Answers, type LevelKey, type PriorityKey } from "./questions";
+import type { RoleKey } from "./index";
+import { NO_MINE, type Mine } from "./mine";
+import { LEVELS, PRIORITIES, TERRENOS, terrenoFor, type Answers, type LevelKey, type PriorityKey } from "./questions";
 import type { ScoreKey, Scored } from "./score";
-import { effectivePriorities, geometryDistance } from "./score";
+import { effectivePriorities, geometryDistance, travelOf, TRAVEL } from "./score";
 import { STANDOVER_MARGIN_MM } from "./sizing";
 import { TIER_LABELS } from "./tiers";
 import { CONS, PROS } from "./weights";
@@ -265,6 +266,26 @@ function priorityPros(r: Scored, c: Ctx): Tagged[] {
       case "plegable":
         push("plegable", weight, v === 1 ? "Plegable: la subes por las escaleras o la metes en el tren sin problema" : null);
         break;
+      case "recorrido": {
+        const t = travelOf(s);
+        const tl = terrenoFor(c.a);
+        push("recorrido", weight, v >= 0.8 && t && tl ? `${t} mm de suspensión: lo que pide «${TERRENOS[tl].label.toLowerCase()}»` : null);
+        break;
+      }
+      case "telescopica":
+        push("telescopica", weight, v === 1 ? say(c.a, {
+          novato: "Tija telescópica: bajas el sillín con un botón para las bajadas",
+          curioso: "Tija telescópica: bajas el sillín con un botón para las bajadas",
+          avanzado: "Tija telescópica de serie",
+          experto: "Tija telescópica de serie",
+        }) : null);
+        break;
+      case "cargo":
+        push("cargo", weight * 2, v === 1 ? "Bici de carga: para la compra o para llevar a los niños" : null);
+        break;
+      case "alforjas":
+        push("alforjas", weight, v === 1 ? "Portabultos de serie: lista para las alforjas" : null);
+        break;
       case "geometria":
         break; // va en mineLines
       case "potencia":
@@ -309,26 +330,25 @@ function rolePros(r: Scored, role: RoleKey, c: Ctx): Tagged[] {
 function mineLines(r: Scored, c: Ctx): { pros: Tagged[]; cons: Tagged[] } {
   const pros: Tagged[] = [];
   const cons: Tagged[] = [];
-  const m = c.mine.bike;
+  const m = c.mine;
   const b = r.bike;
-  const tu = m ? `tu ${m.brand} ${m.modelName}` : "la tuya";
-  if (m) {
-    if (b.weightG !== null && m.weightG !== null) {
-      const d = m.weightG - b.weightG;
-      if (d >= 200) pros.push({ key: "ligereza", text: `${kg(d)} menos que ${tu} (${kg(b.weightG)} frente a ${kg(m.weightG)})` });
-      else if (d <= -300) cons.push({ key: "ligereza", text: `Pesa ${kg(-d)} más que ${tu}` });
-    }
-    if (b.tier !== null && m.tier !== null) {
-      if (b.tier > m.tier) pros.push({ key: "componentes", text: `Subes de gama ${tierName(m.tier)} a ${tierName(b.tier)} respecto a ${tu}` });
-      else if (b.tier < m.tier) cons.push({ key: "componentes", text: `Grupo de gama más baja que ${tu} (${tierName(b.tier)} frente a ${tierName(m.tier)})` });
-    }
-    if (b.specs.shifting === "electronico" && m.specs.shifting === "mecanico") pros.push({ key: "cambio", text: `Pasas a cambio electrónico (${tu} lo lleva mecánico)` });
-    if (b.specs.powerMeter && !m.specs.powerMeter && sportBike(b)) pros.push({ key: "potencia", text: `Potenciómetro de serie, que ${tu} no tiene` });
+  const tu = m.label ? `tu ${m.label}` : "la tuya";
+  if (b.weightG !== null && m.weightG !== null) {
+    const d = m.weightG - b.weightG;
+    if (d >= 200) pros.push({ key: "ligereza", text: `${kg(d)} menos que ${tu} (${kg(b.weightG)} frente a ${kg(m.weightG)})` });
+    else if (d <= -300) cons.push({ key: "ligereza", text: `Pesa ${kg(-d)} más que ${tu}` });
   }
-  const d = geometryDistance(r.sizeFit.size, c.mine.ref);
-  if (d !== null && c.mine.ref) {
-    const ds = r.sizeFit.size.stackMm! - c.mine.ref.stackMm!;
-    const dr = r.sizeFit.size.reachMm! - c.mine.ref.reachMm!;
+  if (b.tier !== null && m.tier !== null) {
+    if (b.tier > m.tier) pros.push({ key: "componentes", text: `Subes de gama ${tierName(m.tier)} a ${tierName(b.tier)} respecto a ${tu}` });
+    else if (b.tier < m.tier) cons.push({ key: "componentes", text: `Grupo de gama más baja que ${tu} (${tierName(b.tier)} frente a ${tierName(m.tier)})` });
+  }
+  if (b.specs.shifting === "electronico" && m.electronic === false) pros.push({ key: "cambio", text: `Pasas a cambio electrónico (${tu} lo lleva mecánico)` });
+  if (b.specs.shifting === "mecanico" && m.electronic === true) cons.push({ key: "cambio", text: `Cambio mecánico: ${tu} lo lleva electrónico` });
+  if (b.specs.powerMeter && m.powerMeter === false && sportBike(b)) pros.push({ key: "potencia", text: `Potenciómetro de serie, que ${tu} no tiene` });
+  const d = geometryDistance(r.sizeFit.size, m.ref);
+  if (d !== null && m.ref) {
+    const ds = r.sizeFit.size.stackMm! - m.ref.stackMm!;
+    const dr = r.sizeFit.size.reachMm! - m.ref.reachMm!;
     const mm = (n: number) => `${n > 0 ? "+" : ""}${Math.round(n)} mm`;
     if (d <= 15) pros.push({ key: "geometria", text: `Geometría casi igual que ${tu}: stack ${mm(ds)}, reach ${mm(dr)} en la talla ${r.sizeFit.size.label}` });
     else if (d >= 30)
@@ -458,6 +478,23 @@ function unmetCons(r: Scored, c: Ctx): Tagged[] {
       case "plegable":
         if (v === 0) out.push({ key: "plegable", text: "No es plegable: tendrás que subirla entera" });
         break;
+      case "recorrido": {
+        const t = travelOf(b.specs);
+        const tl = terrenoFor(c.a);
+        const range = tl ? TRAVEL[tl] : undefined;
+        if (t && range && tl)
+          out.push({ key: "recorrido", text: `${t} mm de suspensión: ${t < range[0] ? "corta" : "mucha"} para «${TERRENOS[tl].label.toLowerCase()}» (lo habitual, ${range[0]}–${range[1]} mm)` });
+        break;
+      }
+      case "telescopica":
+        out.push({ key: "telescopica", text: "Sin tija telescópica de serie: para bajar tendrás que parar a bajar el sillín" });
+        break;
+      case "cargo":
+        out.push({ key: "cargo", text: "No es una bici de carga: para llevar niños o mucho peso necesitarás añadir sillas o cajón" });
+        break;
+      case "alforjas":
+        out.push({ key: "alforjas", text: "Sin portabultos de serie: tendrás que añadirlo para llevar alforjas" });
+        break;
       case "geometria":
       case "rendimiento":
       case "potencia":
@@ -546,6 +583,8 @@ const PRIORITY_NAME: Partial<Record<ScoreKey, string>> = {
   autonomia: "autonomía", ciudad: "equipamiento urbano", rendimiento: "postura deportiva", potencia: "potenciómetro",
   aero: "aerodinámica", geometria: "geometría parecida a la tuya", alcance: "autonomía para tus km", par: "motor para cuestas",
   plegable: "que sea plegable",
+  recorrido: "la suspensión que pide tu terreno", telescopica: "tija telescópica", cargo: "que sea de carga",
+  alforjas: "portabultos para alforjas",
 };
 
 function whyLine(r: Scored, role: RoleKey, c: Ctx): string {
@@ -662,7 +701,7 @@ export function explainAll<T extends Scored>(
   group: T[],
   roles: RoleKey[],
   a: Answers,
-  mine: Mine = { bike: null, ref: null },
+  mine: Mine = NO_MINE,
 ): (T & Explanation & { role: RoleKey })[] {
   if (!group.length) return [];
   const weights = group.map((r) => r.bike.weightG).filter((w): w is number => w !== null);

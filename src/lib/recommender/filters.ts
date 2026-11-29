@@ -19,7 +19,8 @@ export function matchesElectric(bike: Bike, electrica: Answers["electrica"]) {
 export const budgetLimit = (presupuesto: number) =>
   presupuesto + Math.min(presupuesto * BUDGET.stretchPct, BUDGET.stretchMaxEur);
 
-const HAS: Record<ImprescindibleKey, (b: Bike) => boolean> = {
+/** Si una bici cumple cada imprescindible */
+export const HAS: Record<ImprescindibleKey, (b: Bike) => boolean> = {
   electronico: (b) => b.specs.shifting === "electronico",
   carbono: (b) => b.frameMaterial === "carbono",
   potenciometro: (b) => b.specs.powerMeter,

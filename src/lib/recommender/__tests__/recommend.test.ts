@@ -165,6 +165,20 @@ describe("fase 2: avanzado y experto", () => {
     expect([...results.flatMap((r) => [...r.pros, ...r.cons])].join(" ")).toMatch(/tu /);
   });
 
+  it("su bici escrita a mano (no está en el catálogo) también se compara", () => {
+    const { results } = recommend(bikes, { ...base, nivel: "avanzado", mibici: "Orbea Orca 2015", mipeso: 9.5, migrupo: "Shimano Tiagra" });
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.flatMap((r) => r.pros).join(" ")).toMatch(/tu Orbea Orca 2015/);
+  });
+
+  it("«un poco de todo» pide comodidad y versatilidad, no postura de competición", async () => {
+    const { effectivePriorities } = await import("../score");
+    const p = effectivePriorities({ ...base, terreno: "polivalente" });
+    expect(p.has("comodidad")).toBe(true);
+    expect(p.has("versatilidad")).toBe(true);
+    expect(p.has("rendimiento")).toBe(false);
+  });
+
   it("el terreno cambia lo que cuenta", async () => {
     const { effectivePriorities } = await import("../score");
     expect(effectivePriorities({ ...base, nivel: "avanzado", terreno: "llano" }).has("aero")).toBe(true);
@@ -193,5 +207,41 @@ describe("fase 3: según el uso", () => {
       expect(r.parts).toHaveProperty("alcance");
       if (r.bike.specs.rangeKm === null) expect(r.parts.alcance).toBeNull();
     }
+  });
+});
+
+describe("terreno en todos los usos", () => {
+  it("cada uso (menos infantil) tiene sus opciones y no se mezclan", async () => {
+    const { terrenoApplies, terrenosFor, terrenoFor } = await import("../questions");
+    expect(terrenoApplies("infantil")).toBe(false);
+    for (const uso of ["carretera", "gravel", "montana", "montana-suave", "montana-tecnica", "ciudad", "paseo"] as const) {
+      expect(terrenoApplies(uso)).toBe(true);
+      for (const t of Object.values(terrenosFor(uso))) expect(t!.info).toHaveLength(3);
+    }
+    expect(terrenoFor({ uso: "paseo", terreno: "competicion" })).toBeUndefined();
+    expect(terrenoFor({ uso: "montana-tecnica", terreno: "xc" })).toBeUndefined();
+    expect(terrenoFor({ uso: "montana", terreno: "enduro" })).toBe("enduro");
+  });
+
+  it("montaña: enduro pide recorrido largo y tija telescópica", async () => {
+    const { effectivePriorities } = await import("../score");
+    const a: Answers = { uso: "montana", electrica: "no", presupuesto: 4000, altura: 178, nivel: "novato", prioridades: [], terreno: "enduro" };
+    const p = effectivePriorities(a);
+    expect(p.has("recorrido")).toBe(true);
+    expect(p.has("telescopica")).toBe(true);
+    const { results } = recommend(bikes, a);
+    for (const r of results) {
+      const t = r.bike.specs.travelRearMm || r.bike.specs.travelFrontMm;
+      if (t !== null && r.parts.recorrido === 1) expect(t).toBeGreaterThanOrEqual(150);
+    }
+  });
+
+  it("ciudad con carga y paseo con alforjas cambian lo que cuenta", async () => {
+    const { effectivePriorities } = await import("../score");
+    const base: Answers = { uso: "ciudad", electrica: "igual", presupuesto: 3000, altura: 170, nivel: "novato", prioridades: [] };
+    expect(effectivePriorities({ ...base, terreno: "carga" }).has("cargo")).toBe(true);
+    expect(effectivePriorities({ ...base, uso: "paseo", terreno: "alforjas" }).has("alforjas")).toBe(true);
+    // Un terreno de otro uso no cuenta
+    expect(effectivePriorities({ ...base, terreno: "llano" }).has("aero")).toBe(false);
   });
 });

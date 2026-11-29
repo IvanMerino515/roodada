@@ -193,6 +193,7 @@ function Summary({ answers: a }: { answers: Answers }) {
     ...(a.guardar ? [["Guardar", GUARDAR[a.guardar].label] as Item] : []),
     ...(a.salida ? [["Por salida", `${a.salida} km`, `${a.salida} km por salida`] as Item] : []),
     ...(a.bici ? [["Tu bici", "Comparada con la tuya", "Comparada con tu bici"] as Item] : []),
+    ...(a.mibici ? [["Tu bici", a.mibici, `Comparada con tu ${a.mibici}`] as Item] : []),
     ...(a.stack && a.reach ? [["Geometría", `${a.stack} / ${a.reach} mm`, `Stack ${a.stack} / reach ${a.reach}`] as Item] : []),
     ...(a.terreno ? [["Terreno", TERRENOS[a.terreno].label] as Item] : []),
     ...((a.imprescindibles ?? []).length || (a.grupo ?? []).length

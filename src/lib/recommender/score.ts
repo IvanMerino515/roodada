@@ -1,5 +1,5 @@
 // Puntuación 0–100 de cada candidata (docs/data/ANALISIS.md §7).
-import { terrenoApplies, usoCiudad, type Answers, type PriorityKey } from "./questions";
+import { terrenoFor, usoCiudad, type Answers, type PriorityKey, type TerrenoKey } from "./questions";
 import { componentsScore } from "./quality";
 import { percentile, sortedValues } from "./percentile";
 import type { Candidate } from "./filters";
@@ -11,13 +11,29 @@ import {
 /**
  * Además de las prioridades que se eligen, cuentan otras que salen de las respuestas:
  * - rendimiento y potencia: quien compite (postura deportiva y potenciómetro de serie)
- * - aero: terreno llano (bicis aero y de triatlón)
+ * - aero: terreno llano (bicis aero y de triatlón); «un poco de todo» pide comodidad y versatilidad
  * - geometria: parecido con la geometría de su bici actual (o el stack y reach que dio)
  * - alcance: autonomía que publica la marca frente a los km que quiere hacer por salida
  * - par: motor con fuerza para las cuestas (eléctrica en ciudad)
  * - plegable: si hay que subirla por escaleras o llevarla en el tren
+ * - recorrido y telescopica: montaña (suspensión que pide su terreno y tija telescópica para bajar)
+ * - cargo y alforjas: ciudad con carga o niños (bici de carga) y viajes con alforjas (portabultos)
  */
-export type ScoreKey = PriorityKey | "rendimiento" | "potencia" | "aero" | "geometria" | "alcance" | "par" | "plegable";
+export type ScoreKey =
+  | PriorityKey | "rendimiento" | "potencia" | "aero" | "geometria" | "alcance" | "par" | "plegable"
+  | "recorrido" | "telescopica" | "cargo" | "alforjas";
+
+/** Recorrido de la bici: el trasero si es doble suspensión; si no (rígida o 0 detrás), el delantero */
+export const travelOf = (s: { travelRearMm: number | null; travelFrontMm: number | null }) =>
+  s.travelRearMm && s.travelRearMm > 0 ? s.travelRearMm : s.travelFrontMm;
+
+/** Recorrido de suspensión (mm) que pide cada terreno de montaña */
+export const TRAVEL: Partial<Record<TerrenoKey, [number, number]>> = {
+  xc: [80, 120],
+  trail: [120, 150],
+  enduro: [150, 180],
+  descenso: [180, 220],
+};
 
 /** La geometría de referencia (su bici actual en su talla, o la que nos dio) */
 export type Reference = { stackMm: number | null; reachMm: number | null };
@@ -50,13 +66,20 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
     out.set(k, Math.max(out.get(k) ?? 0, PRIORITY_WEIGHT.elegida));
   };
 
-  // Terreno (carretera y gravel)
-  const terreno = terrenoApplies(a.uso) ? a.terreno : undefined;
+  // Terreno: solo cuenta si es una opción de su uso
+  const terreno = terrenoFor(a);
+  // Carretera y gravel
   if (terreno === "puertos") said("ligereza");
   if (terreno === "llano") said("aero");
   if (terreno === "grupeta") {
     said("rendimiento");
     said("componentes");
+  }
+  if (terreno === "polivalente") {
+    // Equilibrada: comodidad para muchas horas y cubiertas anchas; nada de postura de competición
+    out.delete("rendimiento");
+    said("comodidad");
+    said("versatilidad");
   }
   if (terreno === "competicion") {
     said("rendimiento");
@@ -64,7 +87,38 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
     said("potencia");
   }
 
-  // Ciudad y paseo
+  // Montaña
+  if (terreno === "xc") {
+    said("ligereza");
+    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+  }
+  if (terreno === "trail") {
+    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    add("telescopica");
+  }
+  if (terreno === "enduro") {
+    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    said("telescopica");
+  }
+  if (terreno === "descenso") out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+  // Ciudad
+  if (terreno === "cortos") said("comodidad");
+  if (terreno === "diario") said("ciudad");
+  if (terreno === "carga") said("cargo");
+  if (terreno === "tren") {
+    said("plegable");
+    said("ligereza");
+  }
+  // Viajes y paseos
+  if (terreno === "tranquilo") said("comodidad");
+  if (terreno === "viasverdes") said("versatilidad");
+  if (terreno === "alforjas") said("alforjas");
+  if (terreno === "rutalarga") {
+    said("comodidad");
+    add("ligereza");
+  }
+
+  // Ciudad y paseo: km, cuestas y dónde la guarda
   const ciudad = usoCiudad(a.uso);
   if (ciudad && a.cuestas === "si") said(a.electrica === "no" ? "ligereza" : "par");
   if (ciudad && a.guardar === "escaleras") {
@@ -169,6 +223,21 @@ function partScore(
       return bike.electric && s.motorTorqueNm !== null ? Math.max(0, Math.min(1, (s.motorTorqueNm - 40) / 45)) : null;
     case "plegable":
       return bike.category === "bici-urbana" ? (s.discipline === "plegable" ? 1 : 0) : null;
+    case "recorrido": {
+      const range = TRAVEL[terrenoFor(a) as TerrenoKey];
+      const travel = travelOf(s);
+      if (bike.category !== "bici-mtb" || !range || travel === null) return null;
+      const [lo, hi] = range;
+      // Dentro del rango = 1; a 40 mm o más fuera = 0
+      const off = travel < lo ? lo - travel : travel > hi ? travel - hi : 0;
+      return Math.max(0, 1 - off / 40);
+    }
+    case "telescopica":
+      return bike.category === "bici-mtb" ? (s.dropperPost ? 1 : 0) : null;
+    case "cargo":
+      return bike.category === "bici-urbana" ? (s.discipline === "cargo" ? 1 : 0) : null;
+    case "alforjas":
+      return bike.category === "bici-urbana" ? (s.rack ? 1 : 0) : null;
   }
 }
 

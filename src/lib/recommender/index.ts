@@ -3,8 +3,8 @@ import type { Bike } from "../catalog/types";
 import { explainAll, type Explanation } from "./explain";
 import { filterCandidates, funnelCounts } from "./filters";
 import type { Answers } from "./questions";
-import { effectivePriorities, scoreCandidates, type Reference, type Scored } from "./score";
-import { fitSize } from "./sizing";
+import { effectivePriorities, scoreCandidates, type Scored } from "./score";
+import { mineFrom } from "./mine";
 import { MAX_PER_MODEL, RESULTS, ROLES } from "./weights";
 
 /** El papel de cada bici en los resultados: por qué está en la lista */
@@ -20,17 +20,6 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 };
 
 export type Recommendation = Scored & Explanation & { role: RoleKey };
-
-/** Su bici actual (si la dijo y está en el catálogo) y su geometría de referencia */
-export type Mine = { bike: Bike | null; ref: Reference | null };
-
-export function mineFrom(bikes: Bike[], a: Answers): Mine {
-  const bike = a.bici ? (bikes.find((b) => b.slug === a.bici) ?? null) : null;
-  // El stack y reach que nos dé el experto mandan; si no, los de su bici en la talla que le toca
-  if (a.stack && a.reach) return { bike, ref: { stackMm: a.stack, reachMm: a.reach } };
-  const size = bike ? fitSize(bike.sizes, a.altura, a.entrepierna)?.size : null;
-  return { bike, ref: size ? { stackMm: size.stackMm, reachMm: size.reachMm } : null };
-}
 
 export type RecommendResult = {
   results: Recommendation[];
@@ -61,7 +50,7 @@ export function stretchGains(r: Scored, top: Scored, a: Answers): string[] {
  */
 export function recommend(bikes: Bike[], answers: Answers, limit: number = RESULTS.max): RecommendResult {
   const mine = mineFrom(bikes, answers);
-  const scored = scoreCandidates(filterCandidates(bikes, answers, mine.bike?.modelId), answers, mine.ref).sort(byScore);
+  const scored = scoreCandidates(filterCandidates(bikes, answers, mine.modelId ?? undefined), answers, mine.ref).sort(byScore);
   const inBudget = scored.filter((r) => !r.overBudget);
   const funnel = funnelCounts(bikes, answers);
 
@@ -139,3 +128,4 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
 }
 
 export { answersToSearch, parseAnswers } from "./questions";
+export { mineFrom, NO_MINE, type Mine } from "./mine";
