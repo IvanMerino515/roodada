@@ -52,18 +52,18 @@ export const POSTS: Post[] = [
       "Qué cambia entre los tres grupos de carretera de Shimano y cuánto cuestan las bicis que los montan: datos reales de 471 bicis a la venta en Roodada.",
     rotulo: "105 · Ultegra · Dura-Ace",
     tema: "Componentes",
-    publicada: "2026-12-01",
-    actualizada: "2026-12-01",
+    publicada: "2026-11-30",
+    actualizada: "2026-11-30",
     datosDe: "2026-11-28",
     minutos: 6,
     preguntas: [
       {
         q: "¿Se nota la diferencia entre 105 y Ultegra?",
-        a: "Al cambiar, poco: los dos son precisos. Ultegra pesa algo menos y tiene mejores acabados, pero la bici típica cuesta el doble (5.999 € frente a 2.999 € en Roodada).",
+        a: "Al cambiar, poco: los dos son precisos. El Ultegra pesa algo menos y tiene mejores acabados, pero la bici típica cuesta el doble (5.999 € frente a 2.999 € en Roodada).",
       },
       {
-        q: "¿Merece la pena Dura-Ace?",
-        a: "Si no compites, casi nunca. Frente a Ultegra, lo que ganas es sobre todo peso, y la bici típica sube de 5.999 € a 9.999 €.",
+        q: "¿Merece la pena el Dura-Ace?",
+        a: "Si no compites, casi nunca. Frente al Ultegra, lo que ganas es sobre todo peso, y la bici típica sube de 5.999 € a 9.999 €.",
       },
       {
         q: "¿Cuánto cuesta una bici con Shimano 105?",
@@ -71,11 +71,11 @@ export const POSTS: Post[] = [
       },
       {
         q: "¿Qué es mejor, 105 Di2 o Ultegra?",
-        a: "Funcionan igual: los dos son electrónicos y de 12 velocidades. Ultegra pesa menos y cuesta más. Si te importa el cambio electrónico pero no el peso, el 105 Di2 es la opción con mejor precio.",
+        a: "Funcionan igual: los dos son electrónicos y de 12 velocidades. El Ultegra pesa menos y cuesta más. Si te importa el cambio electrónico pero no el peso, el 105 Di2 es la opción con mejor precio.",
       },
       {
         q: "¿Y SRAM o Campagnolo?",
-        a: "También tienen gamas parecidas: en SRAM, Rival, Force y Red. Lo contaremos en otra guía.",
+        a: "También tienen gamas parecidas: en SRAM, Rival, Force y Red. Pero eso, para otro día.",
       },
     ],
   },
