@@ -8,7 +8,7 @@ import type { Category } from "@/lib/catalog/types";
 import { int } from "@/lib/format";
 import { CATEGORY_SLUG } from "@/lib/landings";
 import { breadcrumbJsonLd } from "@/lib/seo";
-import { calcularTalla, tablaPorAltura } from "@/lib/talla";
+import { alturaPorCuadro, calcularTalla, tablaPorAltura } from "@/lib/talla";
 
 export const metadata: Metadata = {
   title: "Talla de bicicleta según tu altura: calculadora con la tabla oficial de cada marca",
@@ -43,7 +43,19 @@ export default async function TallaPage() {
   const tablas = TABLAS.map(([c, nombre, frase]) => ({ c, nombre, frase, filas: tablaPorAltura(bikes, c) }));
   const infantil = tablaPorAltura(bikes, "bici-infantil");
 
+  // Al revés: qué altura corresponde a cada medida de cuadro (búsquedas como «talla 54 bici»)
+  const cuadros = alturaPorCuadro(bikes, "bici-carretera", 40);
+  const c54 = cuadros.find((c) => c.cm === 54);
+
   const preguntas = [
+    ...(c54
+      ? [
+          {
+            q: "¿Para qué altura es una bici de carretera talla 54?",
+            a: `Para ciclistas de unos ${m(c54.desde)} a ${m(c54.hasta)}, según las tablas oficiales de ${int(c54.n)} bicis de carretera con cuadro 54. Cada marca mide a su manera: comprueba la tabla del modelo en su ficha.`,
+          },
+        ]
+      : []),
     ...tablas
       .filter((t) => t.filas.some((f) => f.altura === 175))
       .map((t) => {
@@ -158,6 +170,36 @@ export default async function TallaPage() {
           )}
         </div>
       </section>
+
+      {cuadros.length > 0 && (
+        <section className="wrap py-2 grid gap-2" aria-labelledby="cuadros">
+          <h2 id="cuadros" className="font-display text-h3 uppercase border-t border-border pt-2">¿Qué talla es un cuadro 54? Altura por medida de cuadro</h2>
+          <p className="max-w-[70ch]">
+            Si ya sabes la medida del cuadro (54, 56…), esta es la altura para la que lo recomiendan las marcas en bicis de
+            carretera: la mediana de sus tablas oficiales, en las medidas con al menos 40 bicis. Cada marca mide el cuadro a su manera, así que entre medidas vecinas los rangos se solapan; entre dos, la pequeña es más ágil y la grande, más estable.
+          </p>
+          <div className="overflow-x-auto max-w-[70ch]">
+            <table className="w-full border-collapse text-small num">
+              <thead>
+                <tr className="border-b border-border text-left">
+                  <th className="eyebrow font-normal py-1 pr-2">Cuadro</th>
+                  <th className="eyebrow font-normal py-1 pr-2">Altura</th>
+                  <th className="eyebrow font-normal py-1">Bicis con esa talla</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cuadros.map((c) => (
+                  <tr key={c.cm} className="border-b border-border">
+                    <td className="py-0.5 pr-2"><strong>{c.cm} cm</strong></td>
+                    <td className="py-0.5 pr-2">{m(c.desde)} a {m(c.hasta)}</td>
+                    <td className="py-0.5">{int(c.n)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="wrap py-2 grid gap-2">
         <h2 className="font-display text-h3 uppercase border-t border-border pt-2">Preguntas frecuentes</h2>

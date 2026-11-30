@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../recommender/__tests__/fixtures/catalogo.json";
 import { buildCatalog, type ListingRow, type SizeRow } from "../catalog/build";
 import { DEFAULT_FORMULA } from "../recommender/quality";
-import { calcularTalla, normalizarTalla } from "../talla";
+import { alturaPorCuadro, calcularTalla, normalizarTalla } from "../talla";
 
 describe("normalizarTalla", () => {
   it("letras", () => {
@@ -35,5 +35,16 @@ describe("calcularTalla", () => {
   });
   it("una altura imposible no da talla", () => {
     expect(calcularTalla(bikes, 60).total).toBe(0);
+  });
+});
+
+describe("alturaPorCuadro", () => {
+  it("cada medida de cuadro con su altura típica, de menor a mayor y sin inventar", () => {
+    const bikes = buildCatalog(fixture.listing as ListingRow[], fixture.sizes as SizeRow[], DEFAULT_FORMULA);
+    const filas = alturaPorCuadro(bikes, "bici-carretera", 1);
+    for (const f of filas) expect(f.desde).toBeLessThan(f.hasta);
+    expect(filas.map((f) => f.cm)).toEqual([...filas.map((f) => f.cm)].sort((a, b) => a - b));
+    // Con un mínimo imposible, nada
+    expect(alturaPorCuadro(bikes, "bici-carretera", 100000)).toEqual([]);
   });
 });

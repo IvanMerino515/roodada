@@ -90,3 +90,33 @@ export function tablaPorAltura(bikes: Bike[], categoria: Category) {
     })
     .filter((f) => f.total >= 5);
 }
+
+const mediana = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : null;
+};
+
+/**
+ * Al revés que la calculadora (30-11-2026, búsquedas como «talla 54 bici»): para cada medida de cuadro en
+ * centímetros, la altura que publican las marcas para esa talla. Mediana de la altura mínima y de la máxima de
+ * todas las bicis de ese tipo con esa talla y tabla oficial. Solo las medidas con al menos `minimo` bicis.
+ */
+export function alturaPorCuadro(bikes: Bike[], categoria: Category, minimo = 5) {
+  const porCm = new Map<number, { min: number[]; max: number[] }>();
+  for (const b of bikes) {
+    if (!b.inStock || b.category !== categoria) continue;
+    for (const s of b.sizes) {
+      const t = normalizarTalla(s.label);
+      if (t.sistema !== "cm" || s.heightMin === null || s.heightMax === null || s.heightMax <= s.heightMin) continue;
+      const cm = Number.parseInt(t.label, 10);
+      const g = porCm.get(cm) ?? { min: [], max: [] };
+      g.min.push(s.heightMin);
+      g.max.push(s.heightMax);
+      porCm.set(cm, g);
+    }
+  }
+  return [...porCm.entries()]
+    .filter(([, g]) => g.min.length >= minimo)
+    .sort(([a], [b]) => a - b)
+    .map(([cm, g]) => ({ cm, desde: mediana(g.min)!, hasta: mediana(g.max)!, n: g.min.length }));
+}

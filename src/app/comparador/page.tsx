@@ -20,8 +20,10 @@ import { decimal, int, label, priceLabel } from "@/lib/format";
 import type { Bike } from "@/lib/catalog/types";
 
 export const metadata: Metadata = {
-  title: "Comparador de bicicletas",
-  description: "Filtra más de 1.600 bicis por tipo, precio, marca y material, y compara hasta cuatro lado a lado.",
+  // «catálogo de bicicletas»: lo que ya buscan quienes nos encuentran en Google (Search Console, 30-11-2026)
+  title: "Comparador y catálogo de bicicletas: más de 1.600 bicis con precio",
+  description:
+    "El catálogo de bicicletas de Roodada: más de 1.600 bicis a la venta de carretera, gravel, montaña, urbanas y eléctricas. Filtra por tipo, precio, marca y material, y compara hasta cuatro lado a lado.",
   // Con filtros, la misma página: la canónica es siempre la de sin filtros (y next.config.ts pone noindex)
   alternates: { canonical: "/comparador" },
 };
