@@ -12,6 +12,8 @@ export const metadata: Metadata = { title: "Cookies", alternates: { canonical: "
 const TECNICAS: [string, string, string][] = [
   ["roodada_consentimiento", "Guarda qué aceptaste o rechazaste (analítica y afiliación).", "12 meses"],
   ["roodada-comparar", "Las bicis que marcas para comparar, para no perderlas al cambiar de página.", "Hasta cerrar la pestaña"],
+  ["roodada_bienvenida_guia", "Recuerda que ya viste la bienvenida de la guía, para no enseñártela otra vez.", "Hasta que borres los datos del navegador"],
+  ["roodada_guia_vuelta", "Cuántas veces has hecho la guía, para enseñarte otros ejemplos en cada vuelta.", "Hasta que borres los datos del navegador"],
 ];
 
 const ANALITICA: [string, string, string][] = [

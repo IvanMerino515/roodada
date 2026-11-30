@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 // o los pesos de score_formulas, revisar esta página (y docs/RECOMENDADOR.md).
 export default function TransparencyPage() {
   return (
-    <LegalPage title="Cómo ordenamos y cómo nos financiamos" updated="25 de noviembre de 2026">
+    <LegalPage title="Cómo ordenamos y cómo nos financiamos" updated="30 de noviembre de 2026">
       <p>
         En corto: el orden lo deciden tus respuestas y los datos de cada bici. Nadie paga por salir antes, y las
         comisiones no cuentan para ordenar.
@@ -24,15 +24,22 @@ export default function TransparencyPage() {
       <h2>Cómo ordena la guía</h2>
       <ol className="grid gap-1 pl-3 list-decimal">
         <li>
-          Quitamos las bicis que no encajan: otro uso, eléctrica o no según lo que pidas, más de un 10 % por encima de tu
-          presupuesto, sin stock o sin una talla para tu altura.
+          Quitamos las bicis que no encajan: otro uso, eléctrica o no según lo que pidas, por encima de tu presupuesto más
+          un pequeño margen (un 10 % o 500 €, lo que sea menor), sin stock o sin una talla para tu altura. Si nos lo dices,
+          también las que no tienen algo que marcas como imprescindible (cambio electrónico, cuadro de carbono…), las de
+          otra marca de grupo, las de marcas que descartas y tu propia bici.
         </li>
         <li>
           Puntuamos las que quedan: la talla (25 %), la nota calidad-precio (20 %) y lo que más te importa (55 %:
-          comodidad, ligereza, componentes, autonomía…, según tu tipo de ciclista y lo que elijas). Si se pasa de tu
-          presupuesto, baja un 15 %.
+          comodidad, ligereza, componentes, autonomía…, según tu tipo de ciclista, lo que elijas y lo que respondes sobre
+          tu terreno, tus trayectos o tu bici actual). Si se pasa de tu presupuesto, baja un 15 %.
         </li>
-        <li>Te enseñamos de 3 a 5, una por modelo, con lo que tienen a favor y en contra frente a las demás.</li>
+        <li>
+          Te enseñamos de 3 a 5, una por modelo, cada una con su papel: la que más encaja y, según el caso, la más cómoda o
+          la más deportiva, la que te ahorra dinero y una que se pasa un poco de tu presupuesto solo si a cambio gana algo
+          claro (mejor gama, cambio electrónico, menos peso…). Todas caben en tu presupuesto salvo esa, y cada una lleva lo
+          que tiene a favor y en contra frente a las demás.
+        </li>
       </ol>
 
       <h2>Cómo se calcula la nota calidad-precio</h2>

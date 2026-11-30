@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import {
   answersToSearch, availablePriorities, BUDGET, CUESTAS, ELECTRIC, GRUPOS, GUARDAR, HEIGHT, IMPRESCINDIBLES, INSEAM, isDetailed, KM_DIA,
@@ -39,7 +39,8 @@ export function Guide() {
   // Nombre de su bici actual, para enseñarlo (en las respuestas solo va el slug)
   const [biciLabel, setBiciLabel] = useState<string | null>(null);
   // Qué texto de cada terreno se enseña: rota en cada vuelta a la guía (el número se guarda en este navegador)
-  const [vuelta] = useState(leerVuelta);
+  // Se lee solo en el navegador: en el servidor (la página se genera por adelantado) vale 0
+  const vuelta = useSyncExternalStore(sinCambios, leerVuelta, () => 0);
   useEffect(() => {
     if (step !== "terreno") return;
     try {
@@ -586,15 +587,20 @@ function toggle<T>(list: T[] | undefined, v: T): T[] {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 const VUELTA_KEY = "roodada_guia_vuelta";
-/** Número de vuelta a la guía en este navegador; la primera vez, al azar */
+/** El número de vuelta no cambia mientras la guía está abierta: no hay nada a lo que suscribirse */
+const sinCambios = () => () => {};
+// Se calcula una vez por visita: useSyncExternalStore necesita el mismo valor en cada lectura
+let vueltaLeida: number | null = null;
+/** Número de vuelta a la guía en este navegador; la primera vez, al azar. Solo en el navegador */
 function leerVuelta(): number {
+  if (vueltaLeida !== null) return vueltaLeida;
   try {
     const v = Number(localStorage.getItem(VUELTA_KEY));
-    if (Number.isInteger(v) && v > 0) return v;
+    if (Number.isInteger(v) && v > 0) return (vueltaLeida = v);
   } catch {
-    // sin almacenamiento (ventana privada, servidor): al azar
+    // sin almacenamiento (ventana privada): al azar
   }
-  return Math.floor(Math.random() * 3);
+  return (vueltaLeida = Math.floor(Math.random() * 3));
 }
 
 function StepLabel({ n, title, answer }: { n: number; title: string; answer: string | null }) {
