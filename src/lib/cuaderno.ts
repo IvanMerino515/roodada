@@ -23,6 +23,8 @@ export type Post = {
   /** Título para Google (sin « · Roodada», lo pone la plantilla) */
   tituloSeo: string;
   descripcion: string;
+  /** Rótulo corto de la portada automática (2–5 palabras): «105 · Ultegra · Dura-Ace» */
+  rotulo: string;
   /** Tema concreto, debajo de la categoría: «Componentes», «Tallas»… */
   tema: string;
   /** AAAA-MM-DD */
@@ -33,7 +35,8 @@ export type Post = {
   minutos: number;
   /**
    * Foto de portada en public/cuaderno/ (1600 × 900, 16:9, JPG o WebP), con la dirección de arte de la guía de
-   * Instagram. Sin ella, el post sale sin foto arriba y comparte la imagen general de Roodada
+   * Instagram. Sin ella, sale la portada automática (`PortadaPost`, con el rótulo) y la imagen para compartir se
+   * genera con el título (`opengraph-image.tsx`)
    */
   imagen?: { src: string; alt: string; generada?: boolean };
   preguntas: Pregunta[];
@@ -47,6 +50,7 @@ export const POSTS: Post[] = [
     tituloSeo: "Shimano 105, Ultegra o Dura-Ace: diferencias y precio de las bicis que los llevan",
     descripcion:
       "Qué cambia entre los tres grupos de carretera de Shimano y cuánto cuestan las bicis que los montan: datos reales de 471 bicis a la venta en Roodada.",
+    rotulo: "105 · Ultegra · Dura-Ace",
     tema: "Componentes",
     publicada: "2026-12-01",
     actualizada: "2026-12-01",

@@ -6,6 +6,7 @@ import type { ComponentType, ReactNode } from "react";
 
 import { Compartir } from "@/components/Compartir";
 import { JsonLd } from "@/components/JsonLd";
+import { PortadaPost } from "@/components/PortadaPost";
 import Shimano105UltegraDuraAce from "@/content/cuaderno/shimano-105-ultegra-dura-ace";
 import { CATEGORIAS, fechaLarga, post, POSTS, postsOrdenados, SECCION, type Post } from "@/lib/cuaderno";
 import { abs, breadcrumbJsonLd, SITE_NAME, siteUrl } from "@/lib/seo";
@@ -51,7 +52,6 @@ export async function generateMetadata({ params }: PageProps<"/cuaderno/[slug]">
       description: g.descripcion,
       publishedTime: g.publicada,
       modifiedTime: g.actualizada,
-      ...(g.imagen ? { images: [{ url: g.imagen.src, width: 1600, height: 900, alt: g.imagen.alt }] } : {}),
     },
   };
 }
@@ -83,7 +83,8 @@ export default async function PostPage({ params }: PageProps<"/cuaderno/[slug]">
             datePublished: g.publicada,
             dateModified: g.actualizada,
             inLanguage: "es-ES",
-            image: abs(g.imagen?.src ?? "/og.jpg"),
+            // La imagen para compartir (opengraph-image.tsx): la foto si la hay, o la portada automática
+            image: abs(`${path}/opengraph-image`),
             author: { "@type": "Organization", name: SITE_NAME, url: siteUrl() },
             publisher: { "@type": "Organization", name: SITE_NAME, url: siteUrl(), logo: { "@type": "ImageObject", url: abs("/logo.png") } },
           },
@@ -113,6 +114,7 @@ export default async function PostPage({ params }: PageProps<"/cuaderno/[slug]">
           aria-label="Ficha del post"
           className="col-span-4 md:col-span-8 lg:col-span-4 lg:sticky lg:top-10 grid gap-2 content-start"
         >
+          {!g.imagen && <PortadaPost post={g} />}
           {g.imagen && (
             <figure className="m-0 grid gap-0.5">
               <Image
