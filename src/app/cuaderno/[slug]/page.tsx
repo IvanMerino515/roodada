@@ -6,30 +6,30 @@ import type { ComponentType } from "react";
 
 import { Compartir } from "@/components/Compartir";
 import { JsonLd } from "@/components/JsonLd";
-import Shimano105UltegraDuraAce from "@/content/guias/shimano-105-ultegra-dura-ace";
-import { fechaLarga, guia, GUIAS } from "@/lib/guias";
+import Shimano105UltegraDuraAce from "@/content/cuaderno/shimano-105-ultegra-dura-ace";
+import { CATEGORIAS, fechaLarga, post, POSTS, SECCION } from "@/lib/cuaderno";
 import { abs, breadcrumbJsonLd, SITE_NAME, siteUrl } from "@/lib/seo";
 
-/** El texto de cada guía (src/content/guias/<slug>.tsx). Al añadir una guía: aquí y en GUIAS (src/lib/guias.ts) */
+/** El texto de cada post (src/content/cuaderno/<slug>.tsx). Al añadir uno: aquí y en POSTS (src/lib/cuaderno.ts) */
 const TEXTOS: Record<string, ComponentType> = {
   "shimano-105-ultegra-dura-ace": Shimano105UltegraDuraAce,
 };
 
-// Todas las guías se generan en la compilación (generateStaticParams) y no piden datos: esperar a `params` no
+// Todos los posts se generan en la compilación (generateStaticParams) y no piden datos: esperar a `params` no
 // frena nada, así que la página puede bloquear en vez de enseñar un hueco con Suspense
 export const instant = false;
 
 export function generateStaticParams() {
-  return GUIAS.map((g) => ({ slug: g.slug }));
+  return POSTS.map((p) => ({ slug: p.slug }));
 }
 
-export async function generateMetadata({ params }: PageProps<"/guias/[slug]">): Promise<Metadata> {
-  const g = guia((await params).slug);
+export async function generateMetadata({ params }: PageProps<"/cuaderno/[slug]">): Promise<Metadata> {
+  const g = post((await params).slug);
   if (!g) return {};
   return {
     title: g.tituloSeo,
     description: g.descripcion,
-    alternates: { canonical: `/guias/${g.slug}` },
+    alternates: { canonical: `/cuaderno/${g.slug}` },
     openGraph: {
       type: "article",
       title: g.titulo,
@@ -41,13 +41,14 @@ export async function generateMetadata({ params }: PageProps<"/guias/[slug]">): 
   };
 }
 
-export default async function GuiaPage({ params }: PageProps<"/guias/[slug]">) {
-  const g = guia((await params).slug);
+export default async function PostPage({ params }: PageProps<"/cuaderno/[slug]">) {
+  const g = post((await params).slug);
   const Texto = g ? TEXTOS[g.slug] : undefined;
   if (!g || !Texto) notFound();
-  const path = `/guias/${g.slug}`;
+  const path = `/cuaderno/${g.slug}`;
+  const categoria = CATEGORIAS[g.categoria].nombre;
   const migas = [
-    { name: "Guías", path: "/guias" },
+    { name: SECCION, path: "/cuaderno" },
     { name: g.titulo, path },
   ];
 
@@ -57,7 +58,8 @@ export default async function GuiaPage({ params }: PageProps<"/guias/[slug]">) {
         data={[
           {
             "@context": "https://schema.org",
-            "@type": "Article",
+            "@type": g.categoria === "guias" ? "Article" : "BlogPosting",
+            articleSection: categoria,
             headline: g.titulo,
             description: g.descripcion,
             url: abs(path),
@@ -81,15 +83,15 @@ export default async function GuiaPage({ params }: PageProps<"/guias/[slug]">) {
       <nav aria-label="Estás en" className="wrap pt-2 eyebrow">
         <ol className="flex flex-wrap gap-1 list-none m-0 p-0">
           <li>
-            <Link href="/guias" className="link inline-flex items-center min-h-3">Guías</Link> /
+            <Link href="/cuaderno" className="link inline-flex items-center min-h-3">{SECCION}</Link> /
           </li>
-          <li aria-current="page" className="inline-flex items-center min-h-3">{g.tema}</li>
+          <li aria-current="page" className="inline-flex items-center min-h-3">{categoria}</li>
         </ol>
       </nav>
 
       <header className="wrap grid-swiss gap-y-2 pt-2 pb-3 border-b border-border">
         <div className="col-span-4 md:col-span-8 lg:col-span-9 grid gap-1">
-          <p className="eyebrow">Guía · {g.tema}</p>
+          <p className="eyebrow">{categoria} · {g.tema}</p>
           <h1 className="text-display uppercase text-balance">{g.titulo}</h1>
         </div>
         <dl className="col-span-4 md:col-span-8 lg:col-span-3 lg:self-end m-0 grid grid-cols-2 lg:grid-cols-1 gap-1 eyebrow">

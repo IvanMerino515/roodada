@@ -72,7 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <li><Link href="/bicis" className="link inline-flex items-center min-h-3">Tipos de bici</Link></li>
                 <li><Link href="/marcas" className="link inline-flex items-center min-h-3">Marcas</Link></li>
                 <li><Link href="/talla-bicicleta" className="link inline-flex items-center min-h-3">Calcula tu talla</Link></li>
-                <li><Link href="/guias" className="link inline-flex items-center min-h-3">Guías</Link></li>
+                <li><Link href="/cuaderno" className="link inline-flex items-center min-h-3">Cuaderno de ruta</Link></li>
               </ul>
             </nav>
             <div className="border-t border-border pt-2 grid gap-2 lg:grid-cols-[1fr_auto] lg:items-start">

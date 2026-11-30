@@ -1,17 +1,29 @@
-// Sección de guías (28-11-2026): artículos propios con datos del catálogo, para Google y los buscadores de IA.
-// Cada guía tiene aquí sus datos (título, fechas, preguntas…) y su texto en src/content/guias/<slug>.tsx.
+// Cuaderno de ruta (30-11-2026, antes «Guías»): los posts de Roodada en /cuaderno, con datos del catálogo, para
+// Google y los buscadores de IA. Tres categorías: guías de compra, historias del ciclismo y datos (actualidad).
+// Cada post tiene aquí sus datos (título, fechas, preguntas…) y su texto en src/content/cuaderno/<slug>.tsx.
 // Calendario editorial y borradores: doc «Roodada · Calendario editorial de la web».
+
+export const SECCION = "Cuaderno de ruta";
+
+/** Categorías, en el orden del índice */
+export const CATEGORIAS = {
+  guias: { nombre: "Guías de compra", texto: "Qué cambia de verdad entre una bici y otra, y cuánto cuesta." },
+  historias: { nombre: "Historias", texto: "Anécdotas del ciclismo y de cómo han cambiado las bicis." },
+  datos: { nombre: "Datos", texto: "Lo que dicen los precios y las bicis del catálogo de Roodada." },
+} as const;
+export type Categoria = keyof typeof CATEGORIAS;
 
 export type Pregunta = { q: string; a: string };
 
-export type Guia = {
+export type Post = {
+  categoria: Categoria;
   slug: string;
   /** H1 y título de la tarjeta del índice */
   titulo: string;
   /** Título para Google (sin « · Roodada», lo pone la plantilla) */
   tituloSeo: string;
   descripcion: string;
-  /** Etiqueta encima del H1 */
+  /** Tema concreto, debajo de la categoría: «Componentes», «Tallas»… */
   tema: string;
   /** AAAA-MM-DD */
   publicada: string;
@@ -20,15 +32,16 @@ export type Guia = {
   datosDe: string;
   minutos: number;
   /**
-   * Foto de portada en public/guias/ (1600 × 900, 16:9, JPG o WebP), con la dirección de arte de la guía de
-   * Instagram. Sin ella, la guía sale sin foto arriba y comparte la imagen general de Roodada
+   * Foto de portada en public/cuaderno/ (1600 × 900, 16:9, JPG o WebP), con la dirección de arte de la guía de
+   * Instagram. Sin ella, el post sale sin foto arriba y comparte la imagen general de Roodada
    */
   imagen?: { src: string; alt: string; generada?: boolean };
   preguntas: Pregunta[];
 };
 
-export const GUIAS: Guia[] = [
+export const POSTS: Post[] = [
   {
+    categoria: "guias",
     slug: "shimano-105-ultegra-dura-ace",
     titulo: "Shimano 105, Ultegra o Dura-Ace: ¿qué cambia?",
     tituloSeo: "Shimano 105, Ultegra o Dura-Ace: diferencias y precio de las bicis que los llevan",
@@ -64,10 +77,10 @@ export const GUIAS: Guia[] = [
   },
 ];
 
-export const guia = (slug: string) => GUIAS.find((g) => g.slug === slug);
+export const post = (slug: string) => POSTS.find((p) => p.slug === slug);
 
 /** Más reciente primero */
-export const guiasOrdenadas = () => [...GUIAS].sort((a, b) => b.publicada.localeCompare(a.publicada));
+export const postsOrdenados = () => [...POSTS].sort((a, b) => b.publicada.localeCompare(a.publicada));
 
 /** «1 de diciembre de 2026» */
 export const fechaLarga = (iso: string) =>
