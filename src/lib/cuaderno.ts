@@ -1,0 +1,91 @@
+// Cuaderno de ruta (30-11-2026, antes «Guías»): los posts de Roodada en /cuaderno, con datos del catálogo, para
+// Google y los buscadores de IA. Tres categorías: guías de compra, historias del ciclismo y datos (actualidad).
+// Cada post tiene aquí sus datos (título, fechas, preguntas…) y su texto en src/content/cuaderno/<slug>.tsx.
+// Calendario editorial y borradores: doc «Roodada · Calendario editorial de la web».
+
+export const SECCION = "Cuaderno de ruta";
+
+/** Categorías, en el orden del índice */
+export const CATEGORIAS = {
+  guias: { nombre: "Guías de compra", texto: "Qué cambia de verdad entre una bici y otra, y cuánto cuesta." },
+  historias: { nombre: "Historias", texto: "Anécdotas del ciclismo y de cómo han cambiado las bicis." },
+  datos: { nombre: "Datos", texto: "Lo que dicen los precios y las bicis del catálogo de Roodada." },
+} as const;
+export type Categoria = keyof typeof CATEGORIAS;
+
+export type Pregunta = { q: string; a: string };
+
+export type Post = {
+  categoria: Categoria;
+  slug: string;
+  /** H1 y título de la tarjeta del índice */
+  titulo: string;
+  /** Título para Google (sin « · Roodada», lo pone la plantilla) */
+  tituloSeo: string;
+  descripcion: string;
+  /** Rótulo corto de la portada automática (2–5 palabras): «105 · Ultegra · Dura-Ace» */
+  rotulo: string;
+  /** Tema concreto, debajo de la categoría: «Componentes», «Tallas»… */
+  tema: string;
+  /** AAAA-MM-DD */
+  publicada: string;
+  actualizada: string;
+  /** Fecha de las cifras del catálogo que usa el texto */
+  datosDe: string;
+  minutos: number;
+  /**
+   * Foto de portada en public/cuaderno/ (1600 × 900, 16:9, JPG o WebP), con la dirección de arte de la guía de
+   * Instagram. Sin ella, sale la portada automática (`PortadaPost`, con el rótulo) y la imagen para compartir se
+   * genera con el título (`opengraph-image.tsx`)
+   */
+  imagen?: { src: string; alt: string; generada?: boolean };
+  preguntas: Pregunta[];
+};
+
+export const POSTS: Post[] = [
+  {
+    categoria: "guias",
+    slug: "shimano-105-ultegra-dura-ace",
+    titulo: "Shimano 105, Ultegra o Dura-Ace: ¿qué cambia?",
+    tituloSeo: "Shimano 105, Ultegra o Dura-Ace: diferencias y precio de las bicis que los llevan",
+    descripcion:
+      "Qué cambia entre los tres grupos de carretera de Shimano y cuánto cuestan las bicis que los montan: datos reales de 471 bicis a la venta en Roodada.",
+    rotulo: "105 · Ultegra · Dura-Ace",
+    tema: "Componentes",
+    publicada: "2026-11-30",
+    actualizada: "2026-11-30",
+    datosDe: "2026-11-28",
+    minutos: 6,
+    preguntas: [
+      {
+        q: "¿Se nota la diferencia entre 105 y Ultegra?",
+        a: "Al cambiar, poco: los dos son precisos. El Ultegra pesa algo menos y tiene mejores acabados, pero la bici típica cuesta el doble (5.999 € frente a 2.999 € en Roodada).",
+      },
+      {
+        q: "¿Merece la pena el Dura-Ace?",
+        a: "Si no compites, casi nunca. Frente al Ultegra, lo que ganas es sobre todo peso, y la bici típica sube de 5.999 € a 9.999 €.",
+      },
+      {
+        q: "¿Cuánto cuesta una bici con Shimano 105?",
+        a: "En Roodada hay 212 a la venta, desde 799 € hasta 7.499 €. La mitad cuesta menos de 2.999 €.",
+      },
+      {
+        q: "¿Qué es mejor, 105 Di2 o Ultegra?",
+        a: "Funcionan igual: los dos son electrónicos y de 12 velocidades. El Ultegra pesa menos y cuesta más. Si te importa el cambio electrónico pero no el peso, el 105 Di2 es la opción con mejor precio.",
+      },
+      {
+        q: "¿Y SRAM o Campagnolo?",
+        a: "También tienen gamas parecidas: en SRAM, Rival, Force y Red. Pero eso, para otro día.",
+      },
+    ],
+  },
+];
+
+export const post = (slug: string) => POSTS.find((p) => p.slug === slug);
+
+/** Más reciente primero */
+export const postsOrdenados = () => [...POSTS].sort((a, b) => b.publicada.localeCompare(a.publicada));
+
+/** «1 de diciembre de 2026» */
+export const fechaLarga = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Madrid" });
