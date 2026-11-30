@@ -4,11 +4,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import {
-  answersToSearch, availablePriorities, BUDGET, ELECTRIC, HEIGHT, INSEAM, isDetailed, LEVELS, MAX_PRIORITIES, PRIORITIES, USES, usesFor,
-  type Answers, type ElectricKey, type LevelKey, type PriorityKey, type UseKey,
+  answersToSearch, availablePriorities, BUDGET, CUESTAS, ELECTRIC, GRUPOS, GUARDAR, HEIGHT, IMPRESCINDIBLES, INSEAM, isDetailed, KM_DIA,
+  LEVELS, MAX_PRIORITIES, MI_PESO, PRIORITIES, REACH, SALIDA_KM, STACK, TERRENOS, terrenoApplies, terrenoFor, terrenosFor, terrenoTitle,
+  USES, usesFor, usoCiudad,
+  type Answers, type CuestasKey, type ElectricKey, type GrupoKey, type GuardarKey, type ImprescindibleKey, type KmDiaKey, type LevelKey,
+  type PriorityKey, type TerrenoKey, type UseKey,
 } from "@/lib/recommender/questions";
 import { track } from "@/lib/actividad/cliente";
-import { alturaTramo, presupuestoTramo } from "@/lib/actividad/eventos";
+import { alturaTramo, presupuestoTramo, type Datos } from "@/lib/actividad/eventos";
+import { GROUPSETS } from "@/lib/recommender/tiers";
 import { AnimatedCount, CheckMark, SearchFunnel } from "./GuideMotion";
 import { startNavProgress } from "./NavProgress";
 
@@ -19,8 +23,10 @@ type Counts = {
   desde: number | null;
 };
 
-// Orden pedido: primero quién eres, luego eléctrica y presupuesto, y después para qué y tu talla
-const STEPS = ["nivel", "electrica", "presupuesto", "uso", "altura", "prioridades"] as const;
+// Orden pedido: primero quién eres, luego eléctrica y presupuesto, y después para qué y tu talla.
+// Después, para todos menos infantil, el terreno o tipo de uso (con km, cuestas y dónde la guarda en ciudad y paseo, y
+// los km por salida si es eléctrica) y, para avanzado y experto, su bici actual, prioridades e imprescindibles.
+const STEPS = ["nivel", "electrica", "presupuesto", "uso", "altura", "terreno", "tubici", "prioridades", "filtros"] as const;
 type Step = (typeof STEPS)[number];
 
 const eur = (n: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
@@ -30,6 +36,20 @@ export function Guide() {
   const [step, setStep] = useState<Step>("nivel");
   const [a, setA] = useState<Partial<Answers>>({ presupuesto: 2500, prioridades: [] });
   const [counts, setCounts] = useState<Counts | null>(null);
+  // Nombre de su bici actual, para enseñarlo (en las respuestas solo va el slug)
+  const [biciLabel, setBiciLabel] = useState<string | null>(null);
+  // Qué texto de cada terreno se enseña: rota en cada vuelta a la guía (el número se guarda en este navegador)
+  const [vuelta] = useState(leerVuelta);
+  useEffect(() => {
+    if (step !== "terreno") return;
+    try {
+      localStorage.setItem(VUELTA_KEY, String(vuelta + 1));
+    } catch {
+      // sin almacenamiento: se queda con el número al azar
+    }
+  }, [step, vuelta]);
+  // Qué hay para lo que busca: marcas, y cuántas bicis caben en el presupuesto con cada imprescindible
+  const opciones = useOpciones(step === "filtros", a.uso, a.electrica, a.presupuesto);
   const [finding, startFinding] = useTransition();
   const index = STEPS.indexOf(step);
   // Hacia dónde entra la pregunta nueva: desde la derecha al avanzar, desde la izquierda al volver.
@@ -48,10 +68,15 @@ export function Guide() {
       started.current = true;
       track("guia_inicio");
     }
-    const valor =
+    const valor: Datos[string] =
       paso === "presupuesto" ? presupuestoTramo(v.presupuesto)
       : paso === "altura" ? alturaTramo(v.altura)
       : paso === "prioridades" ? (v.prioridades ?? [])
+      : paso === "terreno"
+        ? { terreno: v.terreno ?? null, km: v.km ?? null, cuestas: v.cuestas ?? null, guardar: v.guardar ?? null, salida: v.salida ?? null }
+      // De su bici solo si la ha dicho, nunca cuál
+      : paso === "tubici" ? { bici: Boolean(v.bici), geometria: Boolean(v.stack && v.reach) }
+      : paso === "filtros" ? { imprescindibles: v.imprescindibles ?? [], grupo: v.grupo ?? [], descartadas: v.descartar?.length ?? 0 }
       : (v[paso] ?? null);
     track("guia_respuesta", { paso, valor, ...(paso === "altura" ? { entrepierna: v.entrepierna !== undefined } : {}) });
   };
@@ -90,6 +115,9 @@ export function Guide() {
     if (a.electrica) p.set("electrica", a.electrica);
     if (a.presupuesto && index >= STEPS.indexOf("presupuesto")) p.set("presupuesto", String(a.presupuesto));
     if (a.altura) p.set("altura", String(a.altura));
+    if (a.imprescindibles?.length) p.set("imprescindibles", a.imprescindibles.join(","));
+    if (a.grupo?.length) p.set("grupo", a.grupo.join(","));
+    if (a.descartar?.length) p.set("descartar", a.descartar.join(","));
     const timer = setTimeout(() => {
       fetch(`/api/contador?${p}`, { signal: ctrl.signal })
         .then((r) => (r.ok ? r.json() : null))
@@ -100,16 +128,27 @@ export function Guide() {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [a.uso, a.electrica, a.presupuesto, a.altura, index]);
+  }, [a.uso, a.electrica, a.presupuesto, a.altura, a.imprescindibles, a.grupo, a.descartar, index]);
 
   const go = (next: Step) => {
     setDir(STEPS.indexOf(next) < index ? "atras" : "adelante");
     setStep(next);
     history.pushState(null, "", `?paso=${next}`);
   };
-  // Las prioridades solo se preguntan al avanzado y al experto, y nunca para una bici infantil
+  // Su bici, las prioridades y los filtros solo se preguntan al avanzado y al experto, y nunca para una bici infantil.
+  // El terreno, a todos menos en infantil; con km, cuestas y dónde la guarda en ciudad y paseo, y km por salida si es eléctrica.
   const detailed = a.nivel ? isDetailed(a.nivel) : false;
-  const skipped = (st: Step) => st === "prioridades" && (!detailed || a.uso === "infantil");
+  const expert = a.nivel === "experto";
+  const infantil = a.uso === "infantil";
+  const askCiudad = usoCiudad(a.uso);
+  const askSalida = a.electrica === "si" && !infantil;
+  const skipped = (st: Step) =>
+    ((st === "tubici" || st === "prioridades" || st === "filtros") && (!detailed || infantil)) ||
+    (st === "terreno" && !terrenoApplies(a.uso));
+  // Con preguntas debajo, elegir terreno no pasa solo a la siguiente
+  const terrenoExtras = askCiudad || askSalida;
+  /** La siguiente pregunta que toca, o null si esta es la última */
+  const nextOf = (st: Step): Step | null => STEPS.slice(STEPS.indexOf(st) + 1).find((x) => !skipped(x)) ?? null;
   // Atrás = la entrada anterior del historial, que es siempre la pregunta anterior que viste
   const back = () => history.back();
   const choose = (patch: Partial<Answers>, next: Step) => {
@@ -124,7 +163,16 @@ export function Guide() {
       go(next);
     }, 260);
   };
-  const finish = (final: Partial<Answers>) => {
+  const finish = (answered: Partial<Answers>) => {
+    // Fuera lo de las preguntas que al final no tocaban (p. ej., cambió de ciudad a carretera)
+    const final: Partial<Answers> = { ...answered };
+    if (!askCiudad) Object.assign(final, { km: undefined, cuestas: undefined, guardar: undefined });
+    if (!askSalida) final.salida = undefined;
+    if (skipped("tubici"))
+      Object.assign(final, { bici: undefined, stack: undefined, reach: undefined, mibici: undefined, mipeso: undefined, migrupo: undefined, mielec: undefined });
+    if (!expert && !final.mibici) Object.assign(final, { stack: undefined, reach: undefined });
+    final.terreno = terrenoFor(final);
+    if (skipped("filtros")) Object.assign(final, { imprescindibles: [], grupo: [], descartar: [] });
     trackAnswer(step, final);
     track("guia_fin", {
       nivel: final.nivel ?? null,
@@ -148,6 +196,23 @@ export function Guide() {
     if (st === "altura")
       return index > STEPS.indexOf("altura") && a.altura ? `${a.altura} cm${a.entrepierna ? ` · entrepierna ${a.entrepierna} cm` : ""}` : null;
     if (st === "nivel") return a.nivel ? LEVELS[a.nivel].label : null;
+    if (st === "terreno") {
+      const bits = [
+        terrenoFor(a) ? TERRENOS[terrenoFor(a)!].label : null,
+        a.km ? KM_DIA[a.km].label : null,
+        a.cuestas ? CUESTAS[a.cuestas] : null,
+        a.guardar ? GUARDAR[a.guardar].label : null,
+        a.salida ? `${a.salida} km por salida` : null,
+      ].filter(Boolean);
+      return index > STEPS.indexOf("terreno") && bits.length ? bits.join(" · ") : null;
+    }
+    if (st === "tubici")
+      return index > STEPS.indexOf("tubici") ? (biciLabel ?? a.mibici ?? (a.stack && a.reach ? `Stack ${a.stack} / reach ${a.reach}` : "Sin indicar")) : null;
+    if (st === "filtros") {
+      const bits: string[] = [...(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k]), ...(a.grupo ?? []).map((k) => GRUPOS[k])];
+      if (a.descartar?.length) bits.push(`${a.descartar.length} marcas fuera`);
+      return bits.length ? bits.join(", ") : null;
+    }
     return a.prioridades?.length ? a.prioridades.map((k) => PRIORITIES[k].label).join(", ") : null;
   };
 
@@ -247,7 +312,10 @@ export function Guide() {
               desde={counts?.desde ?? null}
               onChange={(presupuesto) => setA((prev) => ({ ...prev, presupuesto }))}
             />
-            <p className="text-small">Solo para la bici: casco, luces y demás van aparte. Incluimos bicis hasta un 10 % por encima, marcadas como tal.</p>
+            <p className="text-small">
+              Solo para la bici: casco, luces y demás van aparte. Todas caben en tu presupuesto salvo «Si estiras un poco», que
+              puede pasarse hasta un 10 % (500 € como mucho) y va marcada.
+            </p>
           </Question>
         )}
 
@@ -305,6 +373,145 @@ export function Guide() {
             </Options>
           </Question>
         )}
+
+        {step === "tubici" && (
+          <Question title="¿Qué bici tienes ahora?">
+            <p className="eyebrow w-fit bg-accent text-on-accent px-1 py-0.5">Opcional · puedes saltar este paso</p>
+            <p className="text-small">
+              Si nos la dices, te contamos qué ganas y qué pierdes frente a ella (peso, grupo, cambio) y buscamos una geometría
+              parecida. Si no está en nuestro catálogo, escríbela tú.
+            </p>
+            <CurrentBike
+              uso={a.uso}
+              label={biciLabel}
+              manual={{ nombre: a.mibici, peso: a.mipeso, grupo: a.migrupo, electronico: a.mielec === "si" }}
+              onPick={(slug, label) => {
+                setA((p) => ({ ...p, bici: slug ?? undefined, mibici: undefined, mipeso: undefined, migrupo: undefined, mielec: undefined }));
+                setBiciLabel(label);
+              }}
+              onManual={(m) =>
+                setA((p) => ({
+                  ...p,
+                  bici: undefined,
+                  mibici: m.nombre || undefined,
+                  mipeso: m.peso,
+                  migrupo: m.grupo || undefined,
+                  mielec: m.electronico ? "si" : undefined,
+                }))
+              }
+            />
+            {(expert || a.mibici) && (
+              <GeometryInputs
+                stack={a.stack}
+                reach={a.reach}
+                onChange={(stack, reach) => setA((p) => ({ ...p, stack, reach }))}
+              />
+            )}
+          </Question>
+        )}
+
+        {step === "terreno" && (
+          <Question title={terrenoTitle(a.uso)}>
+            <Options>
+              {(Object.entries(terrenosFor(a.uso)) as [TerrenoKey, (typeof TERRENOS)[TerrenoKey]][]).map(([k, t], i) => (
+                <TerrainOption
+                  key={k}
+                  n={i + 1}
+                  selected={a.terreno === k}
+                  title={t.label}
+                  hint={t.hint}
+                  info={t.info[(vuelta + i) % t.info.length]}
+                  onClick={() =>
+                    terrenoExtras || nextOf("terreno") === null
+                      ? setA((p) => ({ ...p, terreno: p.terreno === k ? undefined : k }))
+                      : choose({ terreno: k }, nextOf("terreno")!)
+                  }
+                />
+              ))}
+            </Options>
+            {askCiudad && (
+              <>
+                <SubQuestion title="¿Cuántos km haces al día (ida y vuelta)?">
+                  {(Object.keys(KM_DIA) as KmDiaKey[]).map((k, i) => (
+                    <Option key={k} n={i + 1} selected={a.km === k} title={KM_DIA[k].label} onClick={() => setA((p) => ({ ...p, km: p.km === k ? undefined : k }))} />
+                  ))}
+                </SubQuestion>
+                <SubQuestion title="¿Hay cuestas en tu camino?">
+                  {(Object.keys(CUESTAS) as CuestasKey[]).map((k, i) => (
+                    <Option key={k} n={i + 1} selected={a.cuestas === k} title={CUESTAS[k]} onClick={() => setA((p) => ({ ...p, cuestas: p.cuestas === k ? undefined : k }))} />
+                  ))}
+                </SubQuestion>
+                <SubQuestion title="¿Dónde la vas a guardar?">
+                  {(Object.keys(GUARDAR) as GuardarKey[]).map((k, i) => (
+                    <Option
+                      key={k}
+                      n={i + 1}
+                      selected={a.guardar === k}
+                      title={GUARDAR[k].label}
+                      hint={GUARDAR[k].hint || undefined}
+                      onClick={() => setA((p) => ({ ...p, guardar: p.guardar === k ? undefined : k }))}
+                    />
+                  ))}
+                </SubQuestion>
+              </>
+            )}
+            {askSalida && (
+              <SubQuestion title="¿Cuántos km quieres hacer por salida?" hint="Lo cruzamos con la autonomía que publica cada marca.">
+                {SALIDA_KM.map((km, i) => (
+                  <Option
+                    key={km}
+                    n={i + 1}
+                    selected={a.salida === km}
+                    title={km === 150 ? "150 km o más" : `Unos ${km} km`}
+                    onClick={() => setA((p) => ({ ...p, salida: p.salida === km ? undefined : km }))}
+                  />
+                ))}
+              </SubQuestion>
+            )}
+            <p className="text-small">Todo es opcional: si no lo tienes claro, sigue.</p>
+          </Question>
+        )}
+
+        {step === "filtros" && (
+          <Question title="¿Algo imprescindible o que descartes?">
+            <p className="text-small">Opcional. Lo que marques como imprescindible es obligatorio: las bicis que no lo tengan no salen.</p>
+            <SubQuestion title="Imprescindible">
+              {(Object.keys(IMPRESCINDIBLES) as ImprescindibleKey[]).map((k, i) => {
+                const on = a.imprescindibles?.includes(k) ?? false;
+                const d = opciones?.imprescindibles[k];
+                return (
+                  <Option
+                    key={k}
+                    n={i + 1}
+                    selected={on}
+                    title={IMPRESCINDIBLES[k]}
+                    count={on && d?.n === 0 ? undefined : d?.n}
+                    hint={d && d.n === 0 ? sinDisponibles(IMPRESCINDIBLES[k].toLowerCase(), a.presupuesto, d.desde) : undefined}
+                    onClick={() => setA((p) => ({ ...p, imprescindibles: toggle(p.imprescindibles, k) }))}
+                  />
+                );
+              })}
+            </SubQuestion>
+            <SubQuestion title="Marca del grupo" hint="Ninguna marcada = cualquiera.">
+              {(Object.keys(GRUPOS) as GrupoKey[]).map((k, i) => {
+                const d = opciones?.grupos[k];
+                const on = a.grupo?.includes(k) ?? false;
+                return (
+                  <Option
+                    key={k}
+                    n={i + 1}
+                    selected={on}
+                    title={GRUPOS[k]}
+                    count={on && d?.n === 0 ? undefined : d?.n}
+                    hint={d && d.n === 0 ? sinDisponibles(`grupo ${GRUPOS[k]}`, a.presupuesto, d.desde) : undefined}
+                    onClick={() => setA((p) => ({ ...p, grupo: toggle(p.grupo, k) }))}
+                  />
+                );
+              })}
+            </SubQuestion>
+            <BrandsOut brands={opciones?.marcas ?? null} value={a.descartar ?? []} onChange={(descartar) => setA((p) => ({ ...p, descartar }))} />
+          </Question>
+        )}
         </div>
 
         {remaining === 0 && index >= STEPS.indexOf("presupuesto") && (
@@ -339,25 +546,23 @@ export function Guide() {
                 Siguiente <span aria-hidden="true">→</span>
               </button>
             )}
-            {step === "altura" &&
-              (skipped("prioridades") ? (
-                <FinishButton pending={finding} disabled={!a.altura} onClick={() => finish(a)} />
+            {(["altura", "tubici", "terreno", "prioridades", "filtros"] as Step[]).includes(step) &&
+              (nextOf(step) === null ? (
+                <FinishButton pending={finding} disabled={step === "altura" && !a.altura} onClick={() => finish(a)} />
               ) : (
                 <button
                   type="button"
                   className="btn btn-solid"
-                  disabled={!a.altura}
+                  disabled={step === "altura" && !a.altura}
                   onClick={() => {
-                    trackAnswer("altura", a);
-                    go("prioridades");
+                    trackAnswer(step, a);
+                    go(nextOf(step)!);
                   }}
                 >
-                  Siguiente <span aria-hidden="true">→</span>
+                  {(step === "terreno" && !a.terreno && !a.km && !a.cuestas && !a.guardar && !a.salida) || (step === "tubici" && !a.bici && !a.mibici && !(a.stack && a.reach)) ? "Saltar" : "Siguiente"}{" "}
+                  <span aria-hidden="true">→</span>
                 </button>
               ))}
-            {step === "prioridades" && (
-              <FinishButton pending={finding} onClick={() => finish(a)} />
-            )}
           </div>
         )}
         </>
@@ -368,10 +573,29 @@ export function Guide() {
 }
 
 const STEP_TITLES: Record<Step, string> = {
-  nivel: "Roodador", electrica: "Eléctrica", presupuesto: "Presupuesto", uso: "Uso", altura: "Altura", prioridades: "Prioridades",
+  nivel: "Roodador", electrica: "Eléctrica", presupuesto: "Presupuesto", uso: "Uso", altura: "Altura", terreno: "Terreno",
+  tubici: "Tu bici", prioridades: "Prioridades", filtros: "Imprescindibles",
 };
 
+/** Añade o quita un valor de una lista */
+function toggle<T>(list: T[] | undefined, v: T): T[] {
+  const l = list ?? [];
+  return l.includes(v) ? l.filter((x) => x !== v) : [...l, v];
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
+
+const VUELTA_KEY = "roodada_guia_vuelta";
+/** Número de vuelta a la guía en este navegador; la primera vez, al azar */
+function leerVuelta(): number {
+  try {
+    const v = Number(localStorage.getItem(VUELTA_KEY));
+    if (Number.isInteger(v) && v > 0) return v;
+  } catch {
+    // sin almacenamiento (ventana privada, servidor): al azar
+  }
+  return Math.floor(Math.random() * 3);
+}
 
 function StepLabel({ n, title, answer }: { n: number; title: string; answer: string | null }) {
   return (
@@ -386,7 +610,7 @@ function StepLabel({ n, title, answer }: { n: number; title: string; answer: str
 }
 
 function lastCount(funnel: Record<string, number>) {
-  for (const k of ["altura", "uso", "presupuesto", "electrica", "total"]) if (k in funnel) return funnel[k];
+  for (const k of ["preferencias", "altura", "uso", "presupuesto", "electrica", "total"]) if (k in funnel) return funnel[k];
   return null;
 }
 
@@ -425,7 +649,7 @@ function Option({
       aria-pressed={selected}
       disabled={empty || disabled}
       onClick={onClick}
-      className="opcion group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 text-left border-t border-border px-1 py-2 cursor-pointer hover:bg-white aria-pressed:text-on-choice disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-inset"
+      className={`w-full opcion group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 text-left border-t border-border px-1 py-2 cursor-pointer hover:bg-white aria-pressed:text-on-choice disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-inset`}
     >
       <span className="eyebrow num">{pad(n)}</span>
       <span className="font-display text-h4 uppercase">{title}</span>
@@ -552,6 +776,339 @@ function InseamInput({ value, onChange }: { value?: number; onChange: (v: number
           ? `Escribe una entrepierna entre ${INSEAM.min} y ${INSEAM.max} cm, o déjala vacía.`
           : "Descalzo y de pie contra la pared, del suelo a la entrepierna. Con ella comprobamos que pasas por encima del tubo y afinamos si estás entre dos tallas."}
       </p>
+    </div>
+  );
+}
+
+/** Una pregunta dentro de otra (terreno y filtros): título pequeño y sus opciones */
+function SubQuestion({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <p className="eyebrow">{title}</p>
+      {hint && <p className="text-small">{hint}</p>}
+      <Options>{children}</Options>
+    </div>
+  );
+}
+
+type Manual = { nombre?: string; peso?: number; grupo?: string; electronico: boolean };
+
+/** Su bici actual: buscador en el catálogo y, si no está, la escribe él (nombre, peso, grupo y cambio) */
+function CurrentBike({
+  uso, label, manual, onPick, onManual,
+}: {
+  uso?: UseKey;
+  label: string | null;
+  manual: Manual;
+  onPick: (slug: string | null, label: string | null) => void;
+  onManual: (m: Manual) => void;
+}) {
+  const id = useId();
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<{ slug: string; label: string }[] | null>(null);
+  const [writing, setWriting] = useState(Boolean(manual.nombre));
+  // Pasa a escribirla a mano, con lo que ya había buscado como nombre
+  const startWriting = (nombre: string) => {
+    if (nombre && !manual.nombre) onManual({ ...manual, nombre });
+    setWriting(true);
+  };
+  // Con menos de 2 letras no se busca ni se enseña nada
+  const searching = q.trim().length >= 2;
+  useEffect(() => {
+    if (q.trim().length < 2) return;
+    const ctrl = new AbortController();
+    const p = new URLSearchParams({ q: q.trim() });
+    if (uso) p.set("uso", uso);
+    const timer = setTimeout(() => {
+      fetch(`/api/bicis?${p}`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { bicis: { slug: string; label: string }[] } | null) => setFound(d?.bicis ?? []))
+        .catch(() => {});
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [q, uso]);
+
+  if (label) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border border-border bg-choice text-on-choice px-2 py-1">
+        <p className="m-0">
+          <span className="eyebrow block">Tu bici</span>
+          <span className="font-display text-h4 uppercase">{label}</span>
+        </p>
+        <button type="button" className="btn" onClick={() => onPick(null, null)}>Quitar</button>
+      </div>
+    );
+  }
+
+  if (writing) {
+    const cancel = () => {
+      setWriting(false);
+      onManual({ electronico: false });
+    };
+    return <ManualBike value={manual} onChange={onManual} onCancel={cancel} />;
+  }
+
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id} className="eyebrow">Opción 1 · Búscala en nuestro catálogo (marca y modelo)</label>
+      <input
+        id={id}
+        type="search"
+        value={q}
+        placeholder="Por ejemplo: Tarmac SL7"
+        autoComplete="off"
+        onChange={(e) => setQ(e.target.value)}
+        className="input font-display text-h3"
+      />
+      {searching && found !== null && found.length > 0 && (
+        <Options>
+          {found.map((b, i) => (
+            <Option key={b.slug} n={i + 1} selected={false} title={b.label} onClick={() => onPick(b.slug, b.label)} />
+          ))}
+        </Options>
+      )}
+      {searching && found !== null && !found.length && (
+        <div role="status" className="border border-border bg-surface p-2 grid gap-1">
+          <p className="m-0 font-display text-h4 uppercase">«{q.trim()}» no está en nuestro catálogo</p>
+          <p className="m-0 text-small">Para compararla con las que te recomendemos, introdúcela a mano en la opción 2.</p>
+          <button type="button" className="btn btn-solid w-fit" onClick={() => startWriting(q.trim())}>
+            Introducir mi bici a mano <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      )}
+      <div className="grid gap-1 border-t border-border pt-2 mt-1">
+        <p className="eyebrow m-0">Opción 2 · ¿No está en el catálogo?</p>
+        <button type="button" className="btn w-fit" onClick={() => startWriting(q.trim())}>
+          Escribir mi bici a mano
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Su bici escrita a mano: nombre, peso y grupo (de la lista que reconocemos), y si el cambio es electrónico */
+function ManualBike({ value, onChange, onCancel }: { value: Manual; onChange: (m: Manual) => void; onCancel: () => void }) {
+  const id = useId();
+  const [peso, setPeso] = useState(value.peso ? String(value.peso).replace(".", ",") : "");
+  return (
+    <div className="grid gap-2 border border-border p-2">
+      <p className="eyebrow m-0">Opción 2 · Tu bici, escrita por ti (no está en nuestro catálogo)</p>
+      <div className="grid gap-0.5">
+        <label htmlFor={`${id}-n`} className="eyebrow">Marca y modelo</label>
+        <input
+          id={`${id}-n`}
+          type="text"
+          maxLength={60}
+          value={value.nombre ?? ""}
+          placeholder="Por ejemplo: Orbea Orca 2015"
+          onChange={(e) => onChange({ ...value, nombre: e.target.value })}
+          className="input font-display text-h3"
+        />
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <div className="grid gap-0.5">
+          <label htmlFor={`${id}-p`} className="eyebrow">Peso (kg) · opcional</label>
+          <input
+            id={`${id}-p`}
+            type="text"
+            inputMode="decimal"
+            value={peso}
+            placeholder="8,5"
+            onChange={(e) => {
+              setPeso(e.target.value);
+              const n = Number(e.target.value.replace(",", "."));
+              onChange({ ...value, peso: n >= MI_PESO.min && n <= MI_PESO.max ? n : undefined });
+            }}
+            className="input font-display text-h3 num max-w-30 placeholder:opacity-40"
+          />
+        </div>
+        <div className="grid gap-0.5">
+          <label htmlFor={`${id}-g`} className="eyebrow">Grupo · opcional</label>
+          <select
+            id={`${id}-g`}
+            value={value.grupo ?? ""}
+            onChange={(e) => onChange({ ...value, grupo: e.target.value || undefined })}
+            className="input min-h-6"
+          >
+            <option value="">No lo sé</option>
+            {GROUPSETS.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <label className="flex items-center gap-1 text-small cursor-pointer">
+        <input type="checkbox" checked={value.electronico} onChange={(e) => onChange({ ...value, electronico: e.target.checked })} />
+        Lleva cambio electrónico (Di2, AXS, EPS…)
+      </label>
+      <button type="button" className="link text-small w-fit cursor-pointer" onClick={onCancel}>
+        Volver a buscar en el catálogo
+      </button>
+    </div>
+  );
+}
+
+/** Experto: stack y reach de su bici actual (mm), para buscar una geometría parecida */
+function GeometryInputs({ stack, reach, onChange }: { stack?: number; reach?: number; onChange: (stack?: number, reach?: number) => void }) {
+  const id = useId();
+  const [rs, setRs] = useState(stack ? String(stack) : "");
+  const [rr, setRr] = useState(reach ? String(reach) : "");
+  const valid = (v: string, r: { min: number; max: number }) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= r.min && n <= r.max ? n : undefined;
+  };
+  const update = (s: string, r: string) => {
+    const vs = valid(s, STACK);
+    const vr = valid(r, REACH);
+    // Solo cuenta si están los dos
+    onChange(vs && vr ? vs : undefined, vs && vr ? vr : undefined);
+  };
+  return (
+    <div className="grid gap-1 border-t border-border pt-2">
+      <p className="eyebrow">Stack y reach de tu bici (mm) · opcional</p>
+      <div className="flex flex-wrap gap-3">
+        <label className="grid gap-0.5" htmlFor={`${id}-s`}>
+          <span className="eyebrow">Stack</span>
+          <input
+            id={`${id}-s`}
+            type="number"
+            inputMode="numeric"
+            min={STACK.min}
+            max={STACK.max}
+            value={rs}
+            placeholder="560"
+            onChange={(e) => {
+              setRs(e.target.value);
+              update(e.target.value, rr);
+            }}
+            className="input font-display text-h2 num max-w-30 placeholder:opacity-40"
+          />
+        </label>
+        <label className="grid gap-0.5" htmlFor={`${id}-r`}>
+          <span className="eyebrow">Reach</span>
+          <input
+            id={`${id}-r`}
+            type="number"
+            inputMode="numeric"
+            min={REACH.min}
+            max={REACH.max}
+            value={rr}
+            placeholder="390"
+            onChange={(e) => {
+              setRr(e.target.value);
+              update(rs, e.target.value);
+            }}
+            className="input font-display text-h2 num max-w-30 placeholder:opacity-40"
+          />
+        </label>
+      </div>
+      <p className="text-small">
+        Los publica la marca en la tabla de geometría de tu talla. Si los das, mandan sobre los de la bici que hayas elegido arriba
+        (stack {STACK.min}–{STACK.max}, reach {REACH.min}–{REACH.max}).
+      </p>
+    </div>
+  );
+}
+
+type Disp = { n: number; desde: number | null };
+type Opciones = {
+  marcas: { slug: string; name: string; n: number }[];
+  imprescindibles: Record<ImprescindibleKey, Disp>;
+  grupos: Record<GrupoKey, Disp>;
+};
+
+/** Marcas y disponibilidad de cada imprescindible para lo que busca (solo se pide en el paso de filtros) */
+function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, presupuesto?: number): Opciones | null {
+  const [data, setData] = useState<Opciones | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const ctrl = new AbortController();
+    const p = new URLSearchParams({ marcas: "1" });
+    if (uso) p.set("uso", uso);
+    if (electrica) p.set("electrica", electrica);
+    if (presupuesto) p.set("presupuesto", String(presupuesto));
+    fetch(`/api/bicis?${p}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: Opciones | null) => d && setData(d))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [active, uso, electrica, presupuesto]);
+  return data;
+}
+
+/** «Con 2.500 € el potenciómetro se queda fuera: la primera que lo lleva cuesta 3.000 €» */
+function sinDisponibles(que: string, presupuesto: number | undefined, desde: number | null) {
+  if (desde === null) return `No tenemos ninguna con ${que} para lo que buscas.`;
+  return `Con ${presupuesto ? eur(presupuesto) : "tu presupuesto"} se queda fuera: la primera con ${que} para lo que buscas cuesta ${eur(desde)}.`;
+}
+
+/** Marcas que no quiere ver: solo las que tienen bicis para lo que busca */
+function BrandsOut({ brands, value, onChange }: { brands: Opciones["marcas"] | null; value: string[]; onChange: (v: string[]) => void }) {
+  if (!brands?.length) return null;
+  return (
+    <div className="grid gap-1">
+      <p className="eyebrow">Marcas que no quieres ver</p>
+      <div className="flex flex-wrap gap-1">
+        {brands.map((b) => {
+          const on = value.includes(b.slug);
+          return (
+            <button
+              key={b.slug}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(toggle(value, b.slug))}
+              className="btn min-h-6 px-2 aria-pressed:bg-accent aria-pressed:text-on-accent aria-pressed:line-through"
+            >
+              {b.name} <span className="num">{b.n}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Opción de terreno: la misma fila que las demás, con un ⓘ pegado al título que despliega qué bicis le recomendaremos.
+ * El ⓘ no puede ir dentro del botón (no se anidan botones), así que va en una capa encima con la misma rejilla: el
+ * texto de esa capa es invisible y solo ocupa sitio, para que el ⓘ caiga justo detrás del título. La capa deja pasar
+ * los clics al botón salvo en el ⓘ.
+ */
+function TerrainOption({
+  n, title, hint, info, selected, onClick,
+}: { n: number; title: string; hint: string; info: string; selected: boolean; onClick: () => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="relative">
+      <Option n={n} selected={selected} title={title} hint={hint} onClick={onClick} />
+      <div className="pointer-events-none absolute inset-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 border-t border-transparent px-1 py-2">
+        <span className="eyebrow num invisible" aria-hidden="true">{pad(n)}</span>
+        <span className="font-display text-h4 uppercase">
+          <span className="invisible" aria-hidden="true">{title}</span>{" "}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            aria-label={`Qué bicis te recomendaremos con «${title}»`}
+            onClick={() => setOpen((o) => !o)}
+            className="pointer-events-auto inline-flex items-center justify-center size-3 align-middle rounded-full border border-border bg-white text-small font-semibold normal-case leading-none cursor-pointer hover:bg-surface aria-expanded:bg-accent aria-expanded:text-on-accent"
+          >
+            i
+          </button>
+        </span>
+        <span className="eyebrow num invisible" aria-hidden="true">
+          <CheckMark />
+        </span>
+      </div>
+      {open && (
+        <p id={id} className="text-small m-0 mx-1 mb-2 border-l-2 border-border pl-1">
+          {info}
+        </p>
+      )}
     </div>
   );
 }

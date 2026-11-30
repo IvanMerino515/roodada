@@ -1,5 +1,5 @@
 // Puntuación 0–100 de cada candidata (docs/data/ANALISIS.md §7).
-import type { Answers, PriorityKey } from "./questions";
+import { terrenoFor, usoCiudad, type Answers, type PriorityKey, type TerrenoKey } from "./questions";
 import { componentsScore } from "./quality";
 import { percentile, sortedValues } from "./percentile";
 import type { Candidate } from "./filters";
@@ -8,8 +8,35 @@ import {
   LEVEL_PRIORITIES, NEUTRAL, OVER_BUDGET_FACTOR, PRIORITY_WEIGHT, SIZE_FIT_SCORE, WEIGHTS,
 } from "./weights";
 
-/** "rendimiento" no se elige: es la prioridad implícita de quien compite (lo contrario de comodidad) */
-export type ScoreKey = PriorityKey | "rendimiento";
+/**
+ * Además de las prioridades que se eligen, cuentan otras que salen de las respuestas:
+ * - rendimiento y potencia: quien compite (postura deportiva y potenciómetro de serie)
+ * - aero: terreno llano (bicis aero y de triatlón); «un poco de todo» pide comodidad y versatilidad
+ * - geometria: parecido con la geometría de su bici actual (o el stack y reach que dio)
+ * - alcance: autonomía que publica la marca frente a los km que quiere hacer por salida
+ * - par: motor con fuerza para las cuestas (eléctrica en ciudad)
+ * - plegable: si hay que subirla por escaleras o llevarla en el tren
+ * - recorrido y telescopica: montaña (suspensión que pide su terreno y tija telescópica para bajar)
+ * - cargo y alforjas: ciudad con carga o niños (bici de carga) y viajes con alforjas (portabultos)
+ */
+export type ScoreKey =
+  | PriorityKey | "rendimiento" | "potencia" | "aero" | "geometria" | "alcance" | "par" | "plegable"
+  | "recorrido" | "telescopica" | "cargo" | "alforjas";
+
+/** Recorrido de la bici: el trasero si es doble suspensión; si no (rígida o 0 detrás), el delantero */
+export const travelOf = (s: { travelRearMm: number | null; travelFrontMm: number | null }) =>
+  s.travelRearMm && s.travelRearMm > 0 ? s.travelRearMm : s.travelFrontMm;
+
+/** Recorrido de suspensión (mm) que pide cada terreno de montaña */
+export const TRAVEL: Partial<Record<TerrenoKey, [number, number]>> = {
+  xc: [80, 120],
+  trail: [120, 150],
+  enduro: [150, 180],
+  descenso: [180, 220],
+};
+
+/** La geometría de referencia (su bici actual en su talla, o la que nos dio) */
+export type Reference = { stackMm: number | null; reachMm: number | null };
 
 export type Scored = Candidate & {
   score: number;
@@ -27,11 +54,82 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
   const level = LEVEL_PRIORITIES[a.nivel];
   const chosen: ScoreKey[] = a.prioridades.length ? a.prioridades : level.base;
   const out = new Map<ScoreKey, number>(chosen.map((k) => [k, PRIORITY_WEIGHT.elegida]));
-  for (const k of level.implicitas) {
-    // el experto que además pide comodidad: se respeta lo que ha elegido
-    if (k === "rendimiento" && out.has("comodidad")) continue;
-    if (!out.has(k)) out.set(k, PRIORITY_WEIGHT.implicita);
+  const add = (k: ScoreKey, w: number = PRIORITY_WEIGHT.implicita) => {
+    // quien pide comodidad no quiere postura de competición: se respeta lo que ha elegido
+    if (k === "rendimiento" && out.has("comodidad")) return;
+    if (!out.has(k)) out.set(k, w);
+  };
+  for (const k of level.implicitas) add(k);
+  // Lo que sale de una respuesta concreta (terreno, cuestas, dónde la guarda…) pesa como lo elegido
+  const said = (k: ScoreKey) => {
+    if (k === "rendimiento" && out.has("comodidad")) return;
+    out.set(k, Math.max(out.get(k) ?? 0, PRIORITY_WEIGHT.elegida));
+  };
+
+  // Terreno: solo cuenta si es una opción de su uso
+  const terreno = terrenoFor(a);
+  // Carretera y gravel
+  if (terreno === "puertos") said("ligereza");
+  if (terreno === "llano") said("aero");
+  if (terreno === "grupeta") {
+    said("rendimiento");
+    said("componentes");
   }
+  if (terreno === "polivalente") {
+    // Equilibrada: comodidad para muchas horas y cubiertas anchas; nada de postura de competición
+    out.delete("rendimiento");
+    said("comodidad");
+    said("versatilidad");
+  }
+  if (terreno === "competicion") {
+    said("rendimiento");
+    said("ligereza");
+    said("potencia");
+  }
+
+  // Montaña
+  if (terreno === "xc") {
+    said("ligereza");
+    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+  }
+  if (terreno === "trail") {
+    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    add("telescopica");
+  }
+  if (terreno === "enduro") {
+    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    said("telescopica");
+  }
+  if (terreno === "descenso") out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+  // Ciudad
+  if (terreno === "cortos") said("comodidad");
+  if (terreno === "diario") said("ciudad");
+  if (terreno === "carga") said("cargo");
+  if (terreno === "tren") {
+    said("plegable");
+    said("ligereza");
+  }
+  // Viajes y paseos
+  if (terreno === "tranquilo") said("comodidad");
+  if (terreno === "viasverdes") said("versatilidad");
+  if (terreno === "alforjas") said("alforjas");
+  if (terreno === "rutalarga") {
+    said("comodidad");
+    add("ligereza");
+  }
+
+  // Ciudad y paseo: km, cuestas y dónde la guarda
+  const ciudad = usoCiudad(a.uso);
+  if (ciudad && a.cuestas === "si") said(a.electrica === "no" ? "ligereza" : "par");
+  if (ciudad && a.guardar === "escaleras") {
+    said("plegable");
+    said("ligereza");
+  }
+  if (ciudad && a.km === "largo") said(a.electrica === "no" ? "comodidad" : "autonomia");
+
+  // Lo que nos ha dado con un dato concreto cuenta como elegido
+  if (a.salida && a.electrica !== "no" && a.uso !== "infantil") out.set("alcance", PRIORITY_WEIGHT.elegida);
+  if (a.bici || (a.stack && a.reach)) out.set("geometria", PRIORITY_WEIGHT.elegida);
   return out;
 }
 
@@ -40,7 +138,7 @@ const avg = (xs: (number | null)[]) => {
   return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
 };
 
-export function scoreCandidates(candidates: Candidate[], a: Answers): Scored[] {
+export function scoreCandidates(candidates: Candidate[], a: Answers, ref: Reference | null = null): Scored[] {
   const priorities = effectivePriorities(a);
   // Comodidad y paso de rueda se comparan con las bicis que compiten por esta respuesta
   const ratios = sortedValues(candidates.map((c) => uprightRatio(c.sizeFit.size)));
@@ -51,7 +149,7 @@ export function scoreCandidates(candidates: Candidate[], a: Answers): Scored[] {
     const uprightPct = percentile(ratios, uprightRatio(c.sizeFit.size));
     const parts: Partial<Record<ScoreKey, number | null>> = {};
     for (const key of priorities.keys()) {
-      parts[key] = partScore(key, c, a, uprightPct, maxTyres);
+      parts[key] = partScore(key, c, a, uprightPct, maxTyres, ref);
     }
 
     let sum = 0;
@@ -83,11 +181,13 @@ export function scoreCandidates(candidates: Candidate[], a: Answers): Scored[] {
 
 function partScore(
   key: ScoreKey,
-  { bike }: Candidate,
+  c: Candidate,
   a: Answers,
   uprightPct: number | null,
   maxTyres: number[],
+  ref: Reference | null,
 ): number | null {
+  const { bike } = c;
   const s = bike.specs;
   switch (key) {
     case "comodidad":
@@ -106,5 +206,49 @@ function partScore(
       return bike.electric ? bike.pct.battery : null;
     case "ciudad":
       return [s.lights, s.fenders, s.rack, s.kickstand].filter(Boolean).length / 4;
+    case "potencia":
+      // Solo tiene sentido en bicis de deporte
+      return bike.category === "bici-urbana" || bike.category === "bici-infantil" ? null : s.powerMeter ? 1 : 0;
+    case "aero":
+      if (bike.category !== "bici-carretera" && bike.category !== "bici-gravel") return null;
+      return s.discipline === "aero" || s.discipline === "triatlon" ? 1 : s.discipline === "competicion" ? 0.5 : 0;
+    case "geometria":
+      return geometryScore(c.sizeFit.size, ref);
+    case "alcance": {
+      if (!bike.electric || !a.salida || s.rangeKm === null) return null;
+      return s.rangeKm >= a.salida * 1.25 ? 1 : s.rangeKm >= a.salida ? 0.6 : 0;
+    }
+    case "par":
+      // 40 Nm o menos = 0; 85 Nm o más = 1
+      return bike.electric && s.motorTorqueNm !== null ? Math.max(0, Math.min(1, (s.motorTorqueNm - 40) / 45)) : null;
+    case "plegable":
+      return bike.category === "bici-urbana" ? (s.discipline === "plegable" ? 1 : 0) : null;
+    case "recorrido": {
+      const range = TRAVEL[terrenoFor(a) as TerrenoKey];
+      const travel = travelOf(s);
+      if (bike.category !== "bici-mtb" || !range || travel === null) return null;
+      const [lo, hi] = range;
+      // Dentro del rango = 1; a 40 mm o más fuera = 0
+      const off = travel < lo ? lo - travel : travel > hi ? travel - hi : 0;
+      return Math.max(0, 1 - off / 40);
+    }
+    case "telescopica":
+      return bike.category === "bici-mtb" ? (s.dropperPost ? 1 : 0) : null;
+    case "cargo":
+      return bike.category === "bici-urbana" ? (s.discipline === "cargo" ? 1 : 0) : null;
+    case "alforjas":
+      return bike.category === "bici-urbana" ? (s.rack ? 1 : 0) : null;
   }
+}
+
+/** Distancia (mm) entre la geometría de una talla y la de referencia; null sin datos */
+export function geometryDistance(size: Candidate["sizeFit"]["size"], ref: Reference | null): number | null {
+  if (!ref || ref.stackMm === null || ref.reachMm === null || size.stackMm === null || size.reachMm === null) return null;
+  return Math.hypot(size.stackMm - ref.stackMm, size.reachMm - ref.reachMm);
+}
+
+/** A 0 mm = 1; a 40 mm o más = 0 */
+function geometryScore(size: Candidate["sizeFit"]["size"], ref: Reference | null): number | null {
+  const d = geometryDistance(size, ref);
+  return d === null ? null : Math.max(0, 1 - d / 40);
 }

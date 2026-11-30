@@ -4,11 +4,21 @@ import { getCatalog } from "@/lib/catalog/load";
 import { funnelCounts, matchesElectric, matchesUse } from "@/lib/recommender/filters";
 import { answersSchema, ELECTRIC, USES, type Answers, type ElectricKey, type UseKey } from "@/lib/recommender/questions";
 
+// Las listas (imprescindibles, grupo, descartar) llegan separadas por comas
+const LISTS = ["imprescindibles", "grupo", "descartar"] as const;
+const listsSchema = answersSchema.pick({ imprescindibles: true, grupo: true, descartar: true }).partial();
+
 export async function GET(request: Request) {
-  const params = Object.fromEntries(new URL(request.url).searchParams);
-  const parsed = answersSchema.partial().omit({ prioridades: true, entrepierna: true }).safeParse(params);
-  if (!parsed.success) return Response.json({ error: "Respuestas no válidas" }, { status: 400 });
-  const answers: Partial<Answers> = parsed.data;
+  const all = Object.fromEntries(new URL(request.url).searchParams);
+  const params = Object.fromEntries(Object.entries(all).filter(([k]) => !(LISTS as readonly string[]).includes(k)));
+  const lists = Object.fromEntries(LISTS.filter((k) => all[k]).map((k) => [k, all[k].split(",").filter(Boolean)]));
+  const parsed = answersSchema
+    .pick({ uso: true, electrica: true, presupuesto: true, altura: true, nivel: true })
+    .partial()
+    .safeParse(params);
+  const parsedLists = listsSchema.safeParse(lists);
+  if (!parsed.success || !parsedLists.success) return Response.json({ error: "Respuestas no válidas" }, { status: 400 });
+  const answers: Partial<Answers> = { ...parsed.data, ...parsedLists.data };
   const bikes = await getCatalog();
 
   // Orden de la guía: eléctrica → presupuesto → uso → altura.

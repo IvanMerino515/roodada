@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { buildCatalog, type ListingRow, type SizeRow } from "../../catalog/build";
-import { recommend } from "..";
+import { recommend, ROLE_LABELS } from "..";
+import { budgetLimit } from "../filters";
 import type { Answers } from "../questions";
 import { USES } from "../questions";
 import { DEFAULT_FORMULA } from "../quality";
@@ -41,7 +42,7 @@ describe.each(Object.entries(profiles))("perfil: %s", (_name, answers) => {
     for (const r of results) {
       expect(r.bike.category).toBe(use.category);
       expect(use.disciplines as readonly string[]).toContain(r.bike.specs.discipline);
-      expect(r.bike.priceCents).toBeLessThanOrEqual(answers.presupuesto * 110);
+      expect(r.bike.priceCents).toBeLessThanOrEqual(budgetLimit(answers.presupuesto) * 100);
       if (answers.electrica !== "igual" && answers.uso !== "infantil") expect(r.bike.electric).toBe(answers.electrica === "si");
       expect(r.sizeFit).toBeTruthy();
     }
@@ -52,34 +53,42 @@ describe.each(Object.entries(profiles))("perfil: %s", (_name, answers) => {
     expect(results.length).toBeGreaterThanOrEqual(Math.min(RESULTS.min, matched));
   });
 
-  it("ordena por puntuación y no repite modelo", () => {
-    const scores = results.map((r) => r.score);
-    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  it("la n.º 1 es la de más puntuación dentro del presupuesto y no repite modelo", () => {
+    const inBudget = results.filter((r) => !r.overBudget);
+    if (inBudget.length) {
+      expect(results[0].role).toBe("encaja");
+      expect(results[0].score).toBe(Math.max(...inBudget.map((r) => r.score)));
+    }
     const perModel = new Map<number, number>();
     for (const r of results) perModel.set(r.bike.modelId, (perModel.get(r.bike.modelId) ?? 0) + 1);
     expect(Math.max(...perModel.values())).toBeLessThanOrEqual(MAX_PER_MODEL);
   });
 
-  it("explica cada resultado: pros empezando por la talla, contras y explicación larga", () => {
+  it("cada papel sale una vez como mucho (menos «También encaja»)", () => {
+    const roles = results.map((r) => r.role).filter((k) => k !== "otra");
+    expect(new Set(roles).size).toBe(roles.length);
+    for (const r of results) expect(ROLE_LABELS[r.role]).toBeTruthy();
+  });
+
+  it("explica cada resultado: por qué está, de 1 a 5 a favor, de 1 a 3 en contra y explicación larga", () => {
     for (const r of results) {
+      expect(r.why.length).toBeGreaterThan(10);
       expect(r.pros.length).toBeGreaterThanOrEqual(1);
-      expect(r.pros.length).toBeLessThanOrEqual(4);
-      expect(r.pros[0]).toMatch(/[Tt]alla/);
-      expect(r.cons.length).toBeLessThanOrEqual(4);
+      expect(r.pros.length).toBeLessThanOrEqual(5);
+      expect(r.cons.length).toBeGreaterThanOrEqual(1);
+      expect(r.cons.length).toBeLessThanOrEqual(3);
       expect(r.story.length).toBeGreaterThanOrEqual(3);
-      expect(r.story.join(" ")).not.toMatch(/undefined|null|NaN/);
+      expect([r.why, ...r.pros, ...r.cons, ...r.story].join(" ")).not.toMatch(/undefined|null|NaN/);
       expect(r.score).toBeGreaterThan(0);
       expect(r.score).toBeLessThanOrEqual(100);
     }
   });
 
-  it("avisa cuando se pasa del presupuesto", () => {
-    for (const r of results.filter((r) => r.overBudget)) expect(r.cons[0]).toMatch(/por encima/);
-  });
-
-  it("ningún pro relativo se repite en dos bicis", () => {
-    const relative = results.flatMap((r) => r.pros.filter((p) => /de tus opciones/.test(p)).map((p) => p.split(" (")[0].split(":")[0]));
-    expect(new Set(relative).size).toBe(relative.length);
+  it("solo «Si estiras un poco» se pasa del presupuesto, y lo dice", () => {
+    for (const r of results.filter((r) => r.overBudget)) {
+      expect(r.role).toBe("estira");
+      expect(r.cons[0]).toMatch(/por encima/);
+    }
   });
 });
 
@@ -103,7 +112,7 @@ describe("datos ausentes", () => {
     expect(pair[0].score).toBe(pair[1].score);
     const missing = pair.find((r) => r.bike.weightG === null)!;
     expect(missing.parts.ligereza).toBeNull();
-    expect(missing.cons).toContain("La marca no publica el peso");
+    expect(missing.cons.join(" ")).toMatch(/no publica el peso/);
   });
 });
 
@@ -115,10 +124,124 @@ describe("tipo de Roodador", () => {
     const expert = effectivePriorities({ ...base, nivel: "experto" });
     expect(expert.has("componentes")).toBe(true);
     expect(expert.has("rendimiento")).toBe(true);
+    expect(expert.has("potencia")).toBe(true);
+    // El avanzado no lleva las implícitas del experto
+    expect(effectivePriorities({ ...base, nivel: "avanzado" }).has("potencia")).toBe(false);
   });
   it("cambia el orden de los resultados", () => {
     const novato = recommend(bikes, base).results.map((r) => r.bike.id);
     const experto = recommend(bikes, { ...base, nivel: "experto" }).results.map((r) => r.bike.id);
     expect(novato).not.toEqual(experto);
+  });
+});
+
+describe("fase 2: avanzado y experto", () => {
+  const base: Answers = { uso: "carretera", electrica: "no", presupuesto: 4000, altura: 178, nivel: "experto", prioridades: [] };
+
+  it("los imprescindibles son obligatorios", () => {
+    const { results } = recommend(bikes, { ...base, imprescindibles: ["carbono", "hidraulico"] });
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.bike.frameMaterial).toBe("carbono");
+      expect(r.bike.specs.brakes).toBe("disco_hidraulico");
+    }
+  });
+
+  it("la marca del grupo y las marcas descartadas filtran", () => {
+    const first = recommend(bikes, base).results[0].bike.brandSlug;
+    const { results } = recommend(bikes, { ...base, grupo: ["shimano"], descartar: [first] });
+    for (const r of results) {
+      expect(r.bike.specs.groupsetBrand).toBe("Shimano");
+      expect(r.bike.brandSlug).not.toBe(first);
+    }
+  });
+
+  it("con su bici actual: no se la recomienda y compara con ella", () => {
+    const mine = bikes.find((b) => b.category === "bici-carretera" && b.weightG !== null && b.sizes.some((z) => z.stackMm && z.reachMm))!;
+    const { results } = recommend(bikes, { ...base, bici: mine.slug });
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) expect(r.bike.modelId).not.toBe(mine.modelId);
+    expect(results.some((r) => r.parts.geometria !== undefined)).toBe(true);
+    expect([...results.flatMap((r) => [...r.pros, ...r.cons])].join(" ")).toMatch(/tu /);
+  });
+
+  it("su bici escrita a mano (no está en el catálogo) también se compara", () => {
+    const { results } = recommend(bikes, { ...base, nivel: "avanzado", mibici: "Orbea Orca 2015", mipeso: 9.5, migrupo: "Shimano Tiagra" });
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.flatMap((r) => r.pros).join(" ")).toMatch(/tu Orbea Orca 2015/);
+  });
+
+  it("«un poco de todo» pide comodidad y versatilidad, no postura de competición", async () => {
+    const { effectivePriorities } = await import("../score");
+    const p = effectivePriorities({ ...base, terreno: "polivalente" });
+    expect(p.has("comodidad")).toBe(true);
+    expect(p.has("versatilidad")).toBe(true);
+    expect(p.has("rendimiento")).toBe(false);
+  });
+
+  it("el terreno cambia lo que cuenta", async () => {
+    const { effectivePriorities } = await import("../score");
+    expect(effectivePriorities({ ...base, nivel: "avanzado", terreno: "llano" }).has("aero")).toBe(true);
+    expect(effectivePriorities({ ...base, nivel: "avanzado", terreno: "puertos" }).has("ligereza")).toBe(true);
+    // En montaña no hay terreno
+    expect(effectivePriorities({ ...base, uso: "montana-tecnica", terreno: "llano" }).has("aero")).toBe(false);
+  });
+});
+
+describe("fase 3: según el uso", () => {
+  it("ciudad: cuestas sin motor y escaleras piden ligereza y plegable", async () => {
+    const { effectivePriorities } = await import("../score");
+    const a: Answers = { uso: "ciudad", electrica: "no", presupuesto: 1500, altura: 170, nivel: "novato", prioridades: [], cuestas: "si", guardar: "escaleras" };
+    const p = effectivePriorities(a);
+    expect(p.has("ligereza")).toBe(true);
+    expect(p.has("plegable")).toBe(true);
+    const { results } = recommend(bikes, a);
+    for (const r of results) expect(r.cons.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("eléctrica: los km por salida se cruzan con la autonomía oficial", () => {
+    const a: Answers = { uso: "ciudad", electrica: "si", presupuesto: 4000, altura: 170, nivel: "curioso", prioridades: [], salida: 60 };
+    const { results } = recommend(bikes, a);
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.parts).toHaveProperty("alcance");
+      if (r.bike.specs.rangeKm === null) expect(r.parts.alcance).toBeNull();
+    }
+  });
+});
+
+describe("terreno en todos los usos", () => {
+  it("cada uso (menos infantil) tiene sus opciones y no se mezclan", async () => {
+    const { terrenoApplies, terrenosFor, terrenoFor } = await import("../questions");
+    expect(terrenoApplies("infantil")).toBe(false);
+    for (const uso of ["carretera", "gravel", "montana", "montana-suave", "montana-tecnica", "ciudad", "paseo"] as const) {
+      expect(terrenoApplies(uso)).toBe(true);
+      for (const t of Object.values(terrenosFor(uso))) expect(t!.info).toHaveLength(3);
+    }
+    expect(terrenoFor({ uso: "paseo", terreno: "competicion" })).toBeUndefined();
+    expect(terrenoFor({ uso: "montana-tecnica", terreno: "xc" })).toBeUndefined();
+    expect(terrenoFor({ uso: "montana", terreno: "enduro" })).toBe("enduro");
+  });
+
+  it("montaña: enduro pide recorrido largo y tija telescópica", async () => {
+    const { effectivePriorities } = await import("../score");
+    const a: Answers = { uso: "montana", electrica: "no", presupuesto: 4000, altura: 178, nivel: "novato", prioridades: [], terreno: "enduro" };
+    const p = effectivePriorities(a);
+    expect(p.has("recorrido")).toBe(true);
+    expect(p.has("telescopica")).toBe(true);
+    const { results } = recommend(bikes, a);
+    for (const r of results) {
+      const t = r.bike.specs.travelRearMm || r.bike.specs.travelFrontMm;
+      if (t !== null && r.parts.recorrido === 1) expect(t).toBeGreaterThanOrEqual(150);
+    }
+  });
+
+  it("ciudad con carga y paseo con alforjas cambian lo que cuenta", async () => {
+    const { effectivePriorities } = await import("../score");
+    const base: Answers = { uso: "ciudad", electrica: "igual", presupuesto: 3000, altura: 170, nivel: "novato", prioridades: [] };
+    expect(effectivePriorities({ ...base, terreno: "carga" }).has("cargo")).toBe(true);
+    expect(effectivePriorities({ ...base, uso: "paseo", terreno: "alforjas" }).has("alforjas")).toBe(true);
+    // Un terreno de otro uso no cuenta
+    expect(effectivePriorities({ ...base, terreno: "llano" }).has("aero")).toBe(false);
   });
 });

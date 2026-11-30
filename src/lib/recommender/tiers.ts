@@ -23,6 +23,9 @@ const TIERS: Record<string, number> = {
   "Pinion": 4,
 };
 
+/** Todos los grupos que reconocemos (para elegir el de su bici si no está en el catálogo) */
+export const GROUPSETS = Object.keys(TIERS);
+
 export const TIER_LABELS = ["", "básica", "de entrada", "media", "alta", "tope de gama"] as const;
 
 export function groupsetTier(groupset: string | null): number | null {

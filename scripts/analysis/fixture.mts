@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { Client } from "pg";
 const KEEP = ["discipline","groupset","groupset_brand","shifting","speeds","drivetrain","brakes","suspension",
   "suspension_front_mm","suspension_rear_mm","wheel_size","tyre_width_mm","max_tyre_width_mm","tubeless_ready",
-  "dropper_post","battery_wh","motor","lights","fenders","rack","kickstand"];
+  "dropper_post","battery_wh","power_meter","motor","lights","fenders","rack","kickstand"];
 const c = new Client({ connectionString: process.env.ANALYSIS_DATABASE_URL, ssl: { rejectUnauthorized: false } });
 await c.connect();
 await c.query("set session characteristics as transaction read only");
