@@ -229,6 +229,7 @@ function finishBike(b: BaseBike, dist: Distributions, formula: QualityFormula): 
   const pct = {
     price: percentile(d.price, b.priceCents) ?? 0.5,
     weight: percentile(d.weight, b.weightG),
+    weightAny: b.weightG !== null ? percentile(d.weight, b.weightG) : percentile(d.weight, b.weightEstimate?.grams ?? null),
     tyre: percentile(d.tyre, b.specs.tyreWidthMm),
     battery: percentile(d.battery, b.specs.batteryWh),
   };

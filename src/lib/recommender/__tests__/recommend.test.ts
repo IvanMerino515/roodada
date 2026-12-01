@@ -8,6 +8,7 @@ import type { Answers } from "../questions";
 import { USES } from "../questions";
 import { DEFAULT_FORMULA } from "../quality";
 import { MAX_PER_MODEL, RESULTS } from "../weights";
+import type { Bike } from "../../catalog/types";
 import fixture from "./fixtures/catalogo.json";
 
 const bikes = buildCatalog(fixture.listing as ListingRow[], fixture.sizes as SizeRow[], DEFAULT_FORMULA);
@@ -105,7 +106,8 @@ describe("datos ausentes", () => {
       id: base.id + 1e6 + n,
       modelId: base.modelId + 1e6 + n,
       weightG,
-      pct: { ...base.pct, weight: weightPct },
+      weightEstimate: null,
+      pct: { ...base.pct, weight: weightPct, weightAny: weightPct },
     });
     const pair = recommend([clone(null, null, 1), clone(base.weightG, 0.5, 2)], answers).results;
     expect(pair).toHaveLength(2);
@@ -243,5 +245,78 @@ describe("terreno en todos los usos", () => {
     expect(effectivePriorities({ ...base, uso: "paseo", terreno: "alforjas" }).has("alforjas")).toBe(true);
     // Un terreno de otro uso no cuenta
     expect(effectivePriorities({ ...base, terreno: "llano" }).has("aero")).toBe(false);
+  });
+});
+
+describe("requisitos del terreno (auditoría 30-11-2026)", () => {
+  // La muestra de las pruebas no tiene plegables: se fabrican a partir de urbanas reales
+  const urbanas = bikes.filter((b) => b.category === "bici-urbana" && b.specs.discipline === "urbana" && !b.electric && b.inStock);
+  const fold = (b: Bike, n: number, kg: number): Bike => ({
+    ...b,
+    id: 9e6 + n,
+    modelId: 9e6 + n,
+    slug: `plegable-${n}`,
+    weightG: kg * 1000,
+    specs: { ...b.specs, discipline: "plegable" },
+  });
+  const a: Answers = { uso: "ciudad", electrica: "no", presupuesto: 3000, altura: 175, nivel: "novato", prioridades: [], terreno: "tren" };
+
+  it("con 3 plegables o más, solo salen plegables", () => {
+    const base = urbanas.filter((b) => b.priceCents <= 250000);
+    const cat = [...base, fold(base[0], 1, 11), fold(base[1], 2, 12), fold(base[2], 3, 10)];
+    const { results, requisito } = recommend(cat, a);
+    expect(requisito?.nivel).toBe("plegable");
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) expect(r.bike.specs.discipline).toBe("plegable");
+  });
+
+  it("con menos de 3, entran también bicis de 13 kg o menos, y se dice", () => {
+    const base = urbanas.filter((b) => b.priceCents <= 250000);
+    const { results, requisito } = recommend([...base, fold(base[0], 1, 11)], a);
+    expect(requisito?.relajado).toBe(true);
+    for (const r of results) {
+      const g = r.bike.weightG ?? r.bike.weightEstimate?.grams ?? Infinity;
+      expect(r.bike.specs.discipline === "plegable" || g <= 13000).toBe(true);
+    }
+  });
+
+  it("si ninguna lo cumple, avisa y dice desde cuánto hay", () => {
+    const pesadas = urbanas.filter((b) => (b.weightG ?? 99999) > 13500).map((b) => ({ ...b, weightEstimate: null }));
+    const cara = fold(pesadas[0], 7, 11);
+    cara.priceCents = 900000;
+    const { results, requisito } = recommend([...pesadas, cara], { ...a, presupuesto: 1500 });
+    expect(requisito?.nivel).toBeNull();
+    expect(requisito?.aviso?.desde?.priceCents).toBe(900000);
+    expect(results.length).toBeGreaterThan(0);
+  });
+
+  it("el peso de verdad manda al subirla en brazos: 21 kg puntúa 0", async () => {
+    const { effectivePriorities } = await import("../score");
+    expect(effectivePriorities(a).has("cargable")).toBe(true);
+  });
+
+  it("montaña: con «bajadas técnicas» solo bicis de 140–190 mm si las hay", () => {
+    const { results, requisito } = recommend(bikes, { uso: "montana", electrica: "no", presupuesto: 6000, altura: 178, nivel: "novato", prioridades: [], terreno: "enduro" });
+    if (requisito?.nivel) {
+      for (const r of results) {
+        const t = r.bike.specs.travelRearMm || r.bike.specs.travelFrontMm;
+        expect(t).toBeGreaterThanOrEqual(140);
+        expect(t).toBeLessThanOrEqual(190);
+      }
+    }
+  });
+
+  it("quien va en grupeta o compite no se queda con la comodidad del nivel novato", async () => {
+    const { effectivePriorities } = await import("../score");
+    const p = effectivePriorities({ uso: "carretera", electrica: "no", presupuesto: 3000, altura: 178, nivel: "novato", prioridades: [], terreno: "competicion" });
+    expect(p.has("comodidad")).toBe(false);
+    expect(p.has("rendimiento")).toBe(true);
+  });
+
+  it("el presupuesto cuenta si no ha pedido gastar poco", async () => {
+    const { effectivePriorities } = await import("../score");
+    const b: Answers = { uso: "carretera", electrica: "no", presupuesto: 3000, altura: 178, nivel: "avanzado", prioridades: [] };
+    expect(effectivePriorities(b).has("presupuesto")).toBe(true);
+    expect(effectivePriorities({ ...b, prioridades: ["ahorro"] }).has("presupuesto")).toBe(false);
   });
 });

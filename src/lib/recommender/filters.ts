@@ -45,7 +45,7 @@ export function filterCandidates(bikes: Bike[], a: Answers, currentModelId?: num
     // En infantil no se pregunta por motor: no hay eléctricas infantiles
     if (!bike.inStock || !matchesUse(bike, a.uso) || (a.uso !== "infantil" && !matchesElectric(bike, a.electrica))) continue;
     if (bike.priceCents > limitCents || !matchesPreferences(bike, a, currentModelId)) continue;
-    const sizeFit = fitSize(bike.sizes, a.altura, a.entrepierna);
+    const sizeFit = fitSize(bike.sizes, a.altura, a.entrepierna, { unica: true });
     if (!sizeFit) continue;
     out.push({ bike, sizeFit, overBudget: bike.priceCents > a.presupuesto * 100 });
   }
@@ -71,7 +71,7 @@ export function funnelCounts(bikes: Bike[], a: Partial<Answers>) {
     counts.uso = list.length;
   }
   if (a.altura) {
-    list = list.filter((b) => fitSize(b.sizes, a.altura!) !== null);
+    list = list.filter((b) => fitSize(b.sizes, a.altura!, undefined, { unica: true }) !== null);
     counts.altura = list.length;
   }
   if (a.imprescindibles?.length || a.grupo?.length || a.descartar?.length) {

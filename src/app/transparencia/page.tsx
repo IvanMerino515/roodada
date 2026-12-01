@@ -25,14 +25,19 @@ export default function TransparencyPage() {
       <ol className="grid gap-1 pl-3 list-decimal">
         <li>
           Quitamos las bicis que no encajan: otro uso, eléctrica o no según lo que pidas, por encima de tu presupuesto más
-          un pequeño margen (un 10 % o 500 €, lo que sea menor), sin stock o sin una talla para tu altura. Si nos lo dices,
-          también las que no tienen algo que marcas como imprescindible (cambio electrónico, cuadro de carbono…), las de
-          otra marca de grupo, las de marcas que descartas y tu propia bici.
+          un pequeño margen (un 10 % o 500 €, lo que sea menor), sin stock o sin una talla para tu altura (las de talla única
+          sin alturas publicadas sí entran, avisando de que hay que probarlas). Si nos lo dices, también las que no tienen
+          algo que marcas como imprescindible (cambio electrónico, cuadro de carbono…), las de otra marca de grupo, las de
+          marcas que descartas y tu propia bici. Si una respuesta define el tipo de bici (plegable para el tren o el metro,
+          de carga, la suspensión de tu tipo de montaña, portabultos para viajar con alforjas), solo entran las que lo
+          cumplen; si ninguna lo cumple en tu presupuesto, te lo decimos y te enseñamos desde cuánto hay.
         </li>
         <li>
           Puntuamos las que quedan: la talla (25 %), la nota calidad-precio (20 %) y lo que más te importa (55 %:
           comodidad, ligereza, componentes, autonomía…, según tu tipo de ciclista, lo que elijas y lo que respondes sobre
-          tu terreno, tus trayectos o tu bici actual). Si se pasa de tu presupuesto, baja un 15 %.
+          tu terreno, tus trayectos o tu bici actual). Si la marca no publica el peso, usamos el estimado y lo indicamos.
+          Si no has pedido gastar poco, cuenta también que aproveche tu presupuesto. Si se pasa de tu presupuesto, baja
+          un 15 %.
         </li>
         <li>
           Te enseñamos de 3 a 5, una por modelo, cada una con su papel: la que más encaja y, según el caso, la más cómoda o

@@ -8,7 +8,8 @@ export const GAP_CM = 3;
 export const STANDOVER_MARGIN_MM = 20;
 
 export type SizeFit = {
-  fit: "oficial" | "estimada" | "entre";
+  /** unica: talla única sin alturas publicadas (muchas plegables y de carga): entra, pero hay que probarla */
+  fit: "oficial" | "estimada" | "entre" | "unica";
   size: Size;
   /** La otra talla posible cuando fit = "entre" */
   alternative?: Size;
@@ -22,8 +23,14 @@ const center = (s: Size & { heightMin: number; heightMax: number }) => (s.height
  * Talla por altura. Con la entrepierna, si estás entre dos tallas y la elegida te deja poca holgura
  * sobre el tubo, se prefiere la otra.
  */
-export function fitSize(sizes: Size[], heightCm: number, inseamCm?: number): SizeFit | null {
-  const fit = fitByHeight(sizes, heightCm);
+/**
+ * Talla única sin alturas publicadas: solo la acepta quien lo pide (la guía) y solo para alturas de adulto
+ * (UNICA_CM): la marca no dice para quién es, así que se trata como «pruébala», nunca como talla segura.
+ */
+export const UNICA_CM = { min: 150, max: 195 } as const;
+
+export function fitSize(sizes: Size[], heightCm: number, inseamCm?: number, opts: { unica?: boolean } = {}): SizeFit | null {
+  const fit = fitByHeight(sizes, heightCm, opts.unica === true);
   if (fit?.fit === "entre" && fit.alternative && inseamCm) {
     const main = standoverClearance(fit.size, inseamCm);
     const alt = standoverClearance(fit.alternative, inseamCm);
@@ -40,9 +47,12 @@ export function standoverClearance(size: Size, inseamCm?: number): number | null
   return inseamCm * 10 - size.standoverMm;
 }
 
-function fitByHeight(sizes: Size[], heightCm: number): SizeFit | null {
+function fitByHeight(sizes: Size[], heightCm: number, unica: boolean): SizeFit | null {
   const ranged = sizes.filter(hasRange).sort((a, b) => a.heightMin - b.heightMin);
-  if (ranged.length === 0) return null;
+  if (ranged.length === 0) {
+    const adulto = heightCm >= UNICA_CM.min && heightCm <= UNICA_CM.max;
+    return unica && adulto && sizes.length === 1 ? { fit: "unica", size: sizes[0] } : null;
+  }
 
   const inside = ranged.filter((s) => heightCm >= s.heightMin && heightCm <= s.heightMax);
   if (inside.length === 1) {

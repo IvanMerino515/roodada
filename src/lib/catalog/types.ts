@@ -82,7 +82,11 @@ export type Bike = {
   /** Gama del grupo 1–5 (tiers.ts); null si no se puede deducir */
   tier: number | null;
   /** Percentiles dentro de su cohorte (categoría + eléctrica), 0 = mínimo, 1 = máximo */
-  pct: { price: number; weight: number | null; tyre: number | null; battery: number | null };
+  /**
+   * weightAny: como weight, pero con el peso estimado cuando la marca no publica el oficial (comparado con los pesos
+   * oficiales de su cohorte). Lo usa el recomendador; la nota calidad-precio sigue usando solo el oficial.
+   */
+  pct: { price: number; weight: number | null; weightAny: number | null; tyre: number | null; battery: number | null };
   /** Nota calidad-precio 0–10 (quality.ts) */
   quality: QualityScore;
 };

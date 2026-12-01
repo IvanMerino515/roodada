@@ -46,20 +46,20 @@ En infantil no se aplica el filtro de eléctrica ni se preguntan prioridades.
 
 ## Recomendador
 
-1. **Filtros duros** (`filters.ts`): uso → categoría + disciplinas, eléctrica, presupuesto + 10 %, en stock y talla que encaje.
-2. **Talla** (`sizing.ts`): oficial · estimada · entre dos tallas (solape, o hueco entre dos tallas de la tabla: BH deja huecos de hasta 16 cm). Por encima o por debajo de toda la tabla, solo a ≤ 3 cm; si no, la bici queda fuera. Con entrepierna: holgura = entrepierna − standover (64 % de las tallas lo publican). Entre dos tallas, si la elegida deja menos de 2 cm y la otra no, se cambia; si no pasa por encima del tubo, la talla puntúa la mitad.
-3. **Puntuación** (`score.ts`, pesos en `weights.ts`): `100 · (0,25 talla + 0,20 calidad-precio + 0,55 prioridades)`, × 0,85 si supera el presupuesto.
+1. **Filtros duros** (`filters.ts`): uso → categoría + disciplinas (paseo: trekking y urbana), eléctrica, presupuesto (hasta el 100 %; solo «Si estiras un poco» puede pasarse un 10 % o 500 €, lo menor), en stock, talla que encaje, imprescindibles, marca del grupo, marcas descartadas y su propia bici.
+2. **Requisitos del terreno** (`requisitos.ts`, auditoría del 30-11-2026): lo que define la respuesta no se compensa con lo demás. Tren o metro, o «hay que subirla por escaleras» → plegable (si hay menos de 3 en el presupuesto, también bicis de 13 kg o menos); carga o niños → de carga; cada tipo de montaña → su recorrido (XC 70–130 mm, trail 110–160, enduro 140–190, descenso 170 o más); viajar con alforjas → portabultos. Si alguna del presupuesto lo cumple, solo entran esas; si ninguna, entran todas y la página avisa desde cuánto hay y, si la quería eléctrica, cuántas sin motor sí lo cumplen.
+3. **Talla** (`sizing.ts`): oficial · estimada · entre dos tallas (solape, o hueco entre dos tallas de la tabla: BH deja huecos de hasta 16 cm) · talla única sin alturas publicadas (muchas plegables y de carga: solo en la guía, solo de 1,50 a 1,95 m y siempre con «pruébala»). Por encima o por debajo de toda la tabla, solo a ≤ 3 cm; si no, la bici queda fuera. Con entrepierna: holgura = entrepierna − standover. Entre dos tallas, si la elegida deja menos de 2 cm y la otra no, se cambia; si no pasa por encima del tubo, la talla puntúa la mitad.
+4. **Puntuación** (`score.ts`, pesos en `weights.ts`): `100 · (0,25 talla + 0,20 calidad-precio + 0,55 prioridades)`, × 0,85 si supera el presupuesto.
    - Prioridades según el Roodador (`LEVEL_PRIORITIES`). Si no elige (novato y curioso nunca eligen), cuentan las de base con peso 1; las implícitas suman con peso 0,5.
-     - Novato: comodidad + ahorro (implícita).
-     - Curioso: comodidad y componentes.
-     - Avanzado: componentes y ligereza.
-     - Experto: componentes y ligereza + postura deportiva (implícita).
+     - Novato: comodidad. Curioso: comodidad y componentes. Avanzado: componentes y ligereza. Experto: componentes y ligereza + postura deportiva y potenciómetro (implícitas).
+     - Para todos menos infantil, si no ha pedido gastar poco: aprovechar el presupuesto (implícita; del 80 % para arriba = 1), porque el presupuesto dice qué gama busca. La opción barata la da el papel «La que te ahorra dinero».
+   - Lo que sale de sus respuestas (terreno, cuestas, dónde la guarda, km por salida, su bici) pesa como lo elegido. Grupeta y competición quitan la comodidad que da el nivel; «un poco de todo» quita la postura deportiva.
+   - Ligereza = percentil de peso en su cohorte, con el peso estimado si la marca no publica el oficial (los textos dicen «estimado»). Para subirla en brazos (tren, escaleras) cuenta el peso de verdad: 11 kg o menos = 1, 20 kg o más = 0.
    - Comodidad = percentil de stack/reach de su talla frente a las demás candidatas.
-4. **De 3 a 5** (`index.ts`): por puntuación, una versión por modelo. Pasada la 3.ª, solo las que no se quedan a más de 10 puntos de la 1.ª (`RESULTS`).
-5. **Pros y contras** (`explain.ts`), comparando las recomendadas entre sí:
-   - A favor: la talla primero y luego en qué es la mejor del grupo (precio, calidad-precio, grupo, peso, postura, batería, cubiertas, equipamiento) o lo que destaca de lo pedido.
-   - En contra: sobreprecio, holgura, entre tallas o talla estimada, frenos, equipamiento que falta, datos no publicados y en qué es la peor del grupo (solo con 3 o más).
-   - Explicación larga (`story`) para la ficha: talla, lo que pediste con cifras, frente a las demás, calidad-precio y encaje.
-6. **Compra**: botón a la web oficial de la marca (`/ir/[slug]`). Hoy cada bici tiene una sola oferta, la oficial; cuando haya tiendas se ofrecerán desde ahí.
+5. **Papeles** (`index.ts`): la que más encaja, si estiras un poco, la más cómoda (o la más deportiva), la que te ahorra dinero y, hasta 3 como mínimo, «También encaja». Una versión por modelo; pasada la 3.ª, solo las que no se quedan a más de 10 puntos de la 1.ª.
+6. **A favor y en contra** (`explain.ts`): hasta 5 a favor y de 1 a 3 en contra, cada uno diciendo respecto a qué (lo que pidió, la n.º 1, su bici, las de su tipo), con lenguaje distinto por nivel.
+7. **Compra**: botón a la web oficial de la marca (`/ir/[slug]`) y, si hay, otras tiendas.
+
+Auditoría con el catálogo real (30-11-2026, 368 perfiles: todos los usos y terrenos, con y sin motor, de 1.000 a 6.000 €, novato y avanzado): perfiles en los que había bicis que cumplen lo que pidió pero la lista no las daba, de 65 a 24. Lo que queda: carretera de grupeta o competición con poco presupuesto y vías verdes (cubiertas).
 
 Pruebas: `npm test` usa una muestra real del catálogo (`__tests__/fixtures/catalogo.json`; regenerar con `npx tsx --env-file=.env.local scripts/analysis/fixture.mts`).

@@ -11,7 +11,7 @@ import { TrackEvent } from "@/components/TrackEvent";
 import { alturaTramo, presupuestoTramo } from "@/lib/actividad/eventos";
 import { getCatalog } from "@/lib/catalog/load";
 import { eur, priceLabel } from "@/lib/format";
-import { recommend, ROLE_LABELS, type Recommendation } from "@/lib/recommender";
+import { recommend, ROLE_LABELS, type Recommendation, type RequisitoInfo } from "@/lib/recommender";
 import {
   answersToSearch, CUESTAS, ELECTRIC, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, PRIORITIES, TERRENOS, USES, parseAnswers, type Answers,
 } from "@/lib/recommender/questions";
@@ -46,7 +46,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
     );
   }
 
-  const { results, matched } = recommend(await getCatalog(), answers);
+  const { results, matched, requisito } = recommend(await getCatalog(), answers);
   const shown = results.length;
   const query = answersToSearch(answers);
 
@@ -68,6 +68,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           terreno: answers.terreno ?? null,
           imprescindibles: answers.imprescindibles ?? [],
           con_bici_actual: Boolean(answers.bici),
+          requisito: requisito ? (requisito.nivel ? (requisito.relajado ? "relajado" : "cumple") : "ninguna") : null,
         }}
       />
       <div className="wrap grid-swiss gap-y-2 pt-4 pb-3 items-end">
@@ -83,6 +84,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
       </div>
 
       <Summary answers={answers} />
+      {requisito && <RequisitoAviso info={requisito} presupuesto={answers.presupuesto} />}
 
       {shown === 0 ? (
         <div className="wrap grid-swiss py-8">
@@ -173,6 +175,40 @@ function Pick({ r, n, href, top }: { r: Recommendation; n: number; href: string;
         )}
       </div>
     </article>
+  );
+}
+
+/**
+ * Lo que define tu respuesta (plegable, de carga, el recorrido de tu tipo de montaña…) y no se cumple: lo decimos
+ * claro, con desde cuánto hay y, si la querías eléctrica, cuántas sin motor sí lo cumplen.
+ */
+function RequisitoAviso({ info, presupuesto }: { info: RequisitoInfo; presupuesto: number }) {
+  if (info.nivel && !info.relajado) return null;
+  if (info.nivel && info.relajado) {
+    return (
+      <div className="wrap py-2">
+        <p className="text-small border-l-2 border-border pl-1 m-0 max-w-[65ch]">
+          Hay pocas plegables de tu talla en tu presupuesto: también te enseñamos bicis normales de 13 kg o menos, que se
+          pueden subir en brazos.
+        </p>
+      </div>
+    );
+  }
+  const { desde, sinMotor } = info.aviso ?? { desde: null, sinMotor: null };
+  return (
+    <div className="wrap py-2">
+      <div role="status" className="border border-border bg-surface p-2 grid gap-1 max-w-[80ch]">
+        <p className="m-0 font-display text-h4 uppercase">Ninguna bici {info.label} de tu talla hasta {eur(presupuesto * 100)}</p>
+        <p className="m-0 text-small">
+          {desde ? `La primera cuesta ${eur(desde.priceCents)}: ${desde.name}${desde.peso ? `, ${desde.peso}` : ""}. ` : "No tenemos ninguna de tu talla. "}
+          {sinMotor
+            ? `Sin motor sí hay ${sinMotor.n} en tu presupuesto: la más barata, ${sinMotor.name}, por ${eur(sinMotor.priceCents)}. `
+            : ""}
+          Abajo tienes las que mejor encajan con lo demás que nos has contado, aunque no cumplan esto.
+        </p>
+        <Link href="/guia" className="link text-small w-fit">Cambiar respuestas</Link>
+      </div>
+    </div>
   );
 }
 

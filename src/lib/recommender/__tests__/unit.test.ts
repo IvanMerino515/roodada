@@ -57,8 +57,15 @@ describe("fitSize", () => {
     expect(standoverClearance(size("M", 1, 168, 178), 70)).toBe(700 - 760);
     expect(standoverClearance(size("M", 1, 168, 178))).toBeNull();
   });
-  it("no encaja sin rangos publicados", () => {
-    expect(fitSize([{ ...size("M", 0, 0, 0), heightMin: null, heightMax: null }], 175)).toBeNull();
+  it("varias tallas sin rangos publicados: no se puede elegir, no encaja", () => {
+    const sin = (l: string) => ({ ...size(l, 0, 0, 0), heightMin: null, heightMax: null });
+    expect(fitSize([sin("S"), sin("M")], 175)).toBeNull();
+  });
+  it("talla única sin alturas publicadas (plegables, de carga): entra como «unica»", () => {
+    const unica = [{ ...size("Única", 0, 0, 0), heightMin: null, heightMax: null }];
+    expect(fitSize(unica, 175)).toBeNull(); // la calculadora de tallas no la usa
+    expect(fitSize(unica, 175, undefined, { unica: true })?.fit).toBe("unica");
+    expect(fitSize(unica, 120, undefined, { unica: true })).toBeNull(); // solo alturas de adulto
   });
 });
 

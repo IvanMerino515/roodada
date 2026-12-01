@@ -3,6 +3,7 @@ import { terrenoFor, usoCiudad, type Answers, type PriorityKey, type TerrenoKey 
 import { componentsScore } from "./quality";
 import { percentile, sortedValues } from "./percentile";
 import type { Candidate } from "./filters";
+import { travelOf, weightOf } from "./requisitos";
 import { standoverClearance, uprightRatio } from "./sizing";
 import {
   LEVEL_PRIORITIES, NEUTRAL, OVER_BUDGET_FACTOR, PRIORITY_WEIGHT, SIZE_FIT_SCORE, WEIGHTS,
@@ -18,14 +19,14 @@ import {
  * - plegable: si hay que subirla por escaleras o llevarla en el tren
  * - recorrido y telescopica: montaña (suspensión que pide su terreno y tija telescópica para bajar)
  * - cargo y alforjas: ciudad con carga o niños (bici de carga) y viajes con alforjas (portabultos)
+ * - cargable: peso de verdad (no comparado con las de su tipo) cuando hay que subirla en brazos: tren, escaleras
+ * - presupuesto: que aproveche lo que piensa gastar (si no ha pedido gastar poco): el presupuesto dice qué gama busca
  */
 export type ScoreKey =
   | PriorityKey | "rendimiento" | "potencia" | "aero" | "geometria" | "alcance" | "par" | "plegable"
-  | "recorrido" | "telescopica" | "cargo" | "alforjas";
+  | "recorrido" | "telescopica" | "cargo" | "alforjas" | "cargable" | "presupuesto";
 
-/** Recorrido de la bici: el trasero si es doble suspensión; si no (rígida o 0 detrás), el delantero */
-export const travelOf = (s: { travelRearMm: number | null; travelFrontMm: number | null }) =>
-  s.travelRearMm && s.travelRearMm > 0 ? s.travelRearMm : s.travelFrontMm;
+export { travelOf };
 
 /** Recorrido de suspensión (mm) que pide cada terreno de montaña */
 export const TRAVEL: Partial<Record<TerrenoKey, [number, number]>> = {
@@ -60,6 +61,8 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
     if (!out.has(k)) out.set(k, w);
   };
   for (const k of level.implicitas) add(k);
+  // El presupuesto dice qué gama busca: si no ha pedido gastar poco, cuenta aprovecharlo (en infantil, no)
+  if (!out.has("ahorro") && a.uso !== "infantil") add("presupuesto");
   // Lo que sale de una respuesta concreta (terreno, cuestas, dónde la guarda…) pesa como lo elegido
   const said = (k: ScoreKey) => {
     if (k === "rendimiento" && out.has("comodidad")) return;
@@ -68,6 +71,9 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
 
   // Terreno: solo cuenta si es una opción de su uso
   const terreno = terrenoFor(a);
+  // Quien dice que va en grupeta o compite quiere postura deportiva: la comodidad que le da su nivel (novato y
+  // curioso) no la bloquea; si la ha elegido él, se respeta
+  if ((terreno === "grupeta" || terreno === "competicion") && !a.prioridades.includes("comodidad")) out.delete("comodidad");
   // Carretera y gravel
   if (terreno === "puertos") said("ligereza");
   if (terreno === "llano") said("aero");
@@ -107,7 +113,7 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
   if (terreno === "carga") said("cargo");
   if (terreno === "tren") {
     said("plegable");
-    said("ligereza");
+    said("cargable");
   }
   // Viajes y paseos
   if (terreno === "tranquilo") said("comodidad");
@@ -123,7 +129,7 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
   if (ciudad && a.cuestas === "si") said(a.electrica === "no" ? "ligereza" : "par");
   if (ciudad && a.guardar === "escaleras") {
     said("plegable");
-    said("ligereza");
+    said("cargable");
   }
   if (ciudad && a.km === "largo") said(a.electrica === "no" ? "comodidad" : "autonomia");
 
@@ -195,7 +201,16 @@ function partScore(
     case "rendimiento":
       return uprightPct === null ? null : 1 - uprightPct;
     case "ligereza":
-      return bike.pct.weight === null ? null : 1 - bike.pct.weight;
+      // Con el peso estimado si la marca no publica el oficial
+      return bike.pct.weightAny === null ? null : 1 - bike.pct.weightAny;
+    case "cargable": {
+      // Peso de verdad: 11 kg o menos = 1; 20 kg o más = 0 (una eléctrica de 21 kg no se sube al metro)
+      const g = weightOf(bike);
+      return g === null ? null : Math.max(0, Math.min(1, (20000 - g) / 9000));
+    }
+    case "presupuesto":
+      // Del 80 % del presupuesto para arriba = 1; por debajo, en proporción
+      return Math.min(1, bike.priceCents / (a.presupuesto * 100 * 0.8));
     case "componentes":
       return componentsScore(bike.tier, s.shifting, s.brakes);
     case "ahorro":

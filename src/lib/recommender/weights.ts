@@ -6,7 +6,7 @@ import type { ScoreKey } from "./score";
 export const WEIGHTS = { talla: 0.25, valor: 0.2, prioridades: 0.55 } as const;
 
 /** Valor de cada tipo de ajuste de talla */
-export const SIZE_FIT_SCORE = { oficial: 1, estimada: 0.8, entre: 0.6 } as const;
+export const SIZE_FIT_SCORE = { oficial: 1, estimada: 0.8, entre: 0.6, unica: 0.6 } as const;
 
 /** Peso de una prioridad elegida por el usuario frente a una implícita por su nivel */
 export const PRIORITY_WEIGHT = { elegida: 1, implicita: 0.5 } as const;
@@ -16,7 +16,8 @@ export const PRIORITY_WEIGHT = { elegida: 1, implicita: 0.5 } as const;
  * nunca eligen). `implicitas`: se suman siempre con peso PRIORITY_WEIGHT.implicita.
  */
 export const LEVEL_PRIORITIES: Record<LevelKey, { base: ScoreKey[]; implicitas: ScoreKey[] }> = {
-  novato: { base: ["comodidad"], implicitas: ["ahorro"] },
+  // Sin «ahorro» implícito (30-11-2026): el presupuesto ya dice cuánto quiere gastar; el ahorro lo da su papel
+  novato: { base: ["comodidad"], implicitas: [] },
   curioso: { base: ["comodidad", "componentes"], implicitas: [] },
   avanzado: { base: ["componentes", "ligereza"], implicitas: [] },
   // El experto compite: además de lo que elija, cuentan la postura deportiva y el potenciómetro

@@ -5,6 +5,8 @@ import { filterCandidates, funnelCounts } from "./filters";
 import type { Answers } from "./questions";
 import { effectivePriorities, scoreCandidates, type Scored } from "./score";
 import { mineFrom } from "./mine";
+import { BUDGET } from "./questions";
+import { nivelFor, requisitoFor, weightIsEstimated, weightOf } from "./requisitos";
 import { MAX_PER_MODEL, RESULTS, ROLES } from "./weights";
 
 /** El papel de cada bici en los resultados: por qué está en la lista */
@@ -21,8 +23,26 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 
 export type Recommendation = Scored & Explanation & { role: RoleKey };
 
+/**
+ * Lo que define su respuesta (plegable, de carga, el recorrido de su tipo de montaña…). `nivel` = lo que se ha
+ * exigido al final (null = ninguna lo cumple). Si ninguna lo cumple, `aviso` dice desde cuánto hay y, si la quería
+ * eléctrica, cuántas sin motor sí lo cumplen en su presupuesto.
+ */
+export type RequisitoInfo = {
+  label: string;
+  nivel: string | null;
+  /** Se ha aflojado (p. ej., no había 3 plegables y entran también bicis de 13 kg o menos) */
+  relajado: boolean;
+  cumplen: number;
+  aviso: {
+    desde: { name: string; priceCents: number; peso: string | null } | null;
+    sinMotor: { n: number; name: string; priceCents: number } | null;
+  } | null;
+};
+
 export type RecommendResult = {
   results: Recommendation[];
+  requisito: RequisitoInfo | null;
   /** Bicis que encajan y caben en el presupuesto, antes de limitar por modelo */
   matched: number;
   funnel: Record<string, number>;
@@ -39,7 +59,9 @@ export function stretchGains(r: Scored, top: Scored, a: Answers): string[] {
   if (b.specs.shifting === "electronico" && t.specs.shifting === "mecanico") gains.push("electronico");
   if (b.specs.powerMeter && !t.specs.powerMeter && b.category !== "bici-urbana" && b.category !== "bici-infantil") gains.push("potencia");
   const asked = effectivePriorities(a);
-  if (asked.has("ligereza") && b.weightG !== null && t.weightG !== null && t.weightG - b.weightG >= ROLES.lighterG) gains.push("peso");
+  const bw = weightOf(b);
+  const tw = weightOf(t);
+  if (asked.has("ligereza") && bw !== null && tw !== null && tw - bw >= ROLES.lighterG) gains.push("peso");
   if (asked.has("autonomia") && b.specs.batteryWh !== null && t.specs.batteryWh !== null && b.specs.batteryWh - t.specs.batteryWh >= ROLES.batteryWh) gains.push("bateria");
   return gains;
 }
@@ -51,8 +73,44 @@ export function stretchGains(r: Scored, top: Scored, a: Answers): string[] {
 export function recommend(bikes: Bike[], answers: Answers, limit: number = RESULTS.max): RecommendResult {
   const mine = mineFrom(bikes, answers);
   const scored = scoreCandidates(filterCandidates(bikes, answers, mine.modelId ?? undefined), answers, mine.ref).sort(byScore);
-  const inBudget = scored.filter((r) => !r.overBudget);
   const funnel = funnelCounts(bikes, answers);
+
+  // Lo que define su respuesta: si alguna del presupuesto lo cumple, solo entran esas
+  const req = requisitoFor(answers);
+  const nivel = req ? nivelFor(req, scored.filter((r) => !r.overBudget).map((r) => r.bike)) : null;
+  const meets = (r: Scored) => !req || !nivel || nivel.test(r.bike);
+  const inBudget = scored.filter((r) => !r.overBudget && meets(r));
+  let requisito: RequisitoInfo | null = null;
+  if (req) {
+    requisito = {
+      label: req.label,
+      nivel: nivel?.label ?? null,
+      relajado: nivel ? req.niveles.indexOf(nivel) > 0 : false,
+      cumplen: nivel ? inBudget.length : 0,
+      aviso: null,
+    };
+    if (!nivel) {
+      // Ninguna lo cumple: desde cuánto hay (de su talla) y, si la quería eléctrica, cuántas sin motor sí
+      const test = req.niveles.at(-1)!.test;
+      const any = filterCandidates(bikes, { ...answers, presupuesto: BUDGET.max }, mine.modelId ?? undefined)
+        .filter((c) => test(c.bike))
+        .sort((x, y) => x.bike.priceCents - y.bike.priceCents)[0];
+      const sinMotor =
+        answers.electrica === "si"
+          ? filterCandidates(bikes, { ...answers, electrica: "no" }, mine.modelId ?? undefined)
+              .filter((c) => !c.overBudget && test(c.bike))
+              .sort((x, y) => x.bike.priceCents - y.bike.priceCents)
+          : [];
+      const peso = (b: Bike) => {
+        const g = weightOf(b);
+        return g === null ? null : `${(g / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} kg${weightIsEstimated(b) ? " (estimado)" : ""}`;
+      };
+      requisito.aviso = {
+        desde: any ? { name: `${any.bike.brand} ${any.bike.name}`, priceCents: any.bike.priceCents, peso: peso(any.bike) } : null,
+        sinMotor: sinMotor.length ? { n: sinMotor.length, name: `${sinMotor[0].bike.brand} ${sinMotor[0].bike.name}`, priceCents: sinMotor[0].bike.priceCents } : null,
+      };
+    }
+  }
 
   // Una versión por modelo: la mejor puntuada
   const perModel = new Map<number, number>();
@@ -65,13 +123,13 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
     });
 
   if (limit > RESULTS.max) {
-    const all = firstOfModel(scored).slice(0, limit);
+    const all = firstOfModel(scored.filter(meets)).slice(0, limit);
     const roles = all.map((_, i): RoleKey => (i === 0 ? "encaja" : "otra"));
-    return { results: explainAll(all, roles, answers, mine), matched: inBudget.length, funnel };
+    return { results: explainAll(all, roles, answers, mine), requisito, matched: inBudget.length, funnel };
   }
 
   const pool = firstOfModel(inBudget);
-  const overPool = scored.filter((r) => r.overBudget && !pool.some((p) => p.bike.modelId === r.bike.modelId));
+  const overPool = scored.filter((r) => r.overBudget && meets(r) && !pool.some((p) => p.bike.modelId === r.bike.modelId));
   const picks: { r: Scored; role: RoleKey }[] = [];
   const taken = (r: Scored) => picks.some((p) => p.r.bike.modelId === r.bike.modelId);
   const top = pool[0];
@@ -79,7 +137,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
   if (!top) {
     // Nada cabe en el presupuesto: solo lo que se pasa un poco, si lo hay
     const over = firstOfModel(overPool).slice(0, RESULTS.min);
-    return { results: explainAll(over, over.map(() => "estira" as const), answers, mine), matched: 0, funnel };
+    return { results: explainAll(over, over.map(() => "estira" as const), answers, mine), requisito, matched: 0, funnel };
   }
   picks.push({ r: top, role: "encaja" });
   const close = (r: Scored) => r.score >= top.score - ROLES.gap;
@@ -122,6 +180,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
       answers,
       mine,
     ),
+    requisito,
     matched: inBudget.length,
     funnel,
   };

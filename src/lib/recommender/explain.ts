@@ -8,6 +8,7 @@ import type { RoleKey } from "./index";
 import { NO_MINE, type Mine } from "./mine";
 import { LEVELS, PRIORITIES, TERRENOS, terrenoFor, type Answers, type LevelKey, type PriorityKey } from "./questions";
 import type { ScoreKey, Scored } from "./score";
+import { weightIsEstimated, weightOf } from "./requisitos";
 import { effectivePriorities, geometryDistance, travelOf, TRAVEL } from "./score";
 import { STANDOVER_MARGIN_MM } from "./sizing";
 import { TIER_LABELS } from "./tiers";
@@ -28,6 +29,20 @@ const eur = (cents: number) =>
   new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(cents / 100);
 const metres = (cm: number) => (cm / 100).toLocaleString("es-ES", { useGrouping: "always", minimumFractionDigits: 2 }) + " m";
 const kg = (g: number) => (g / 1000).toLocaleString("es-ES", { useGrouping: "always", maximumFractionDigits: 1 }) + " kg";
+/** «talla M» o, si la marca ya la llama así, «Talla única» tal cual (no «talla Talla única») */
+const UNICA = /^(única|unica|único|unico|one size|onesize|uni|os|tamaño único|talla única)$/i;
+const talla = (label: string) => {
+  const l = label.trim();
+  if (UNICA.test(l)) return "talla única";
+  return /^talla\b/i.test(l) ? l.replace(/^talla/i, "talla") : `talla ${l}`;
+};
+const Talla = (label: string) => capitalize(talla(label));
+
+/** Peso de una bici para los textos: «12,4 kg» o, si la marca no lo publica, «12,4 kg (estimado)» */
+const kgB = (b: Bike) => {
+  const g = weightOf(b);
+  return g === null ? "" : `${kg(g)}${weightIsEstimated(b) ? " (estimado)" : ""}`;
+};
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 const dec = (n: number) => n.toLocaleString("es-ES", { useGrouping: "always", maximumFractionDigits: 1 });
 const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -76,18 +91,19 @@ type Ctx = { a: Answers; group: Scored[]; top: Scored; avgWeightG: number | null
 // ───────────────────────────── A favor ─────────────────────────────
 
 function weightPro(r: Scored, c: Ctx): string | null {
-  const w = r.bike.weightG;
-  const p = r.bike.pct.weight;
+  const w = weightOf(r.bike);
+  const p = r.bike.pct.weightAny;
   if (w === null || p === null || p > 0.4) return null;
   const diff = c.avgWeightG !== null ? c.avgWeightG - w : 0;
+  const peso = kgB(r.bike);
   return asked(
     c.a,
     "ligereza",
     say(c.a, {
       novato: "Es de las más ligeras por este dinero: lo notarás en las subidas",
-      curioso: `Pesa ${kg(w)}: de las más ligeras por este dinero`,
-      avanzado: diff >= 200 ? `${kg(w)}, ${kg(diff)} menos que la media de tus opciones` : `${kg(w)}, más ligera que el ${pct(1 - p)} de las de su tipo`,
-      experto: `${kg(w)}: más ligera que el ${pct(1 - p)} de las de su tipo`,
+      curioso: `Pesa ${peso}: de las más ligeras por este dinero`,
+      avanzado: diff >= 200 ? `${peso}, ${kg(diff)} menos que la media de tus opciones` : `${peso}, más ligera que el ${pct(1 - p)} de las de su tipo`,
+      experto: `${peso}: más ligera que el ${pct(1 - p)} de las de su tipo`,
     }),
   );
 }
@@ -142,10 +158,10 @@ function sizePro(r: Scored, c: Ctx): string | null {
   const range = z.heightMin && z.heightMax ? ` (${metres(z.heightMin)}–${metres(z.heightMax)})` : "";
   const geo = z.stackMm && z.reachMm ? ` · stack ${z.stackMm} / reach ${z.reachMm} mm` : "";
   return say(c.a, {
-    novato: `Talla ${z.label}: según ${bike.brand}, es la tuya`,
-    curioso: `Talla ${z.label} para ${metres(c.a.altura)}, según la tabla de ${bike.brand}`,
-    avanzado: `Talla ${z.label} según la tabla de ${bike.brand}${range}`,
-    experto: `Talla ${z.label} (tabla de ${bike.brand})${geo}`,
+    novato: `${Talla(z.label)}: según ${bike.brand}, es la tuya`,
+    curioso: `${Talla(z.label)} para ${metres(c.a.altura)}, según la tabla de ${bike.brand}`,
+    avanzado: `${Talla(z.label)} según la tabla de ${bike.brand}${range}`,
+    experto: `${Talla(z.label)} (tabla de ${bike.brand})${geo}`,
   });
 }
 
@@ -158,8 +174,10 @@ function vsTopPros(r: Scored, c: Ctx): Tagged[] {
     out.push({ key: "componentes", text: `Frente a la n.º 1: pasas de gama ${tierName(t.tier)} a gama ${tierName(b.tier)} (${b.specs.groupset})` });
   if (b.specs.shifting === "electronico" && t.specs.shifting === "mecanico")
     out.push({ key: "cambio", text: "Cambio electrónico; la n.º 1 lo lleva mecánico" });
-  if (b.weightG !== null && t.weightG !== null && t.weightG - b.weightG >= 300)
-    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `${kg(t.weightG - b.weightG)} más ligera que la n.º 1 (${kg(b.weightG)})`) });
+  const bw = weightOf(b);
+  const tw = weightOf(t);
+  if (bw !== null && tw !== null && tw - bw >= 300)
+    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `${kg(tw - bw)} más ligera que la n.º 1 (${kgB(b)})`) });
   const diff = t.priceCents - b.priceCents;
   if (diff >= 10000) out.push({ key: "precio", text: `${eur(diff)} más barata que la n.º 1` });
   if (b.electric && b.specs.batteryWh !== null && t.specs.batteryWh !== null && b.specs.batteryWh - t.specs.batteryWh >= 50)
@@ -181,8 +199,9 @@ function topUniquePros(c: Ctx): Tagged[] {
     out.push({ key: "cambio", text: `La única de tus ${n} opciones con cambio electrónico` });
   if (b.specs.powerMeter && sportBike(b) && others.every((o) => !o.bike.specs.powerMeter))
     out.push({ key: "potencia", text: `La única de tus ${n} opciones con potenciómetro de serie` });
-  if (b.weightG !== null && others.every((o) => o.bike.weightG !== null && o.bike.weightG > b.weightG!))
-    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `La más ligera de tus ${n} opciones (${kg(b.weightG)})`) });
+  const bw = weightOf(b);
+  if (bw !== null && others.every((o) => (weightOf(o.bike) ?? -1) > bw))
+    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `La más ligera de tus ${n} opciones (${kgB(b)})`) });
   if (b.category !== "bici-infantil" && others.every((o) => o.bike.quality.total < b.quality.total))
     out.push({ key: "calidad", text: `La mejor calidad-precio de tus ${n} opciones: ${dec(b.quality.total)}/10` });
   return out;
@@ -286,6 +305,11 @@ function priorityPros(r: Scored, c: Ctx): Tagged[] {
       case "alforjas":
         push("alforjas", weight, v === 1 ? "Portabultos de serie: lista para las alforjas" : null);
         break;
+      case "cargable":
+        push("cargable", weight, v >= 0.7 ? `Pesa ${kgB(r.bike)}: fácil de subir en brazos al tren o por escaleras` : null);
+        break;
+      case "presupuesto":
+        break; // no es un mérito que contar: solo ordena
       case "geometria":
         break; // va en mineLines
       case "potencia":
@@ -333,9 +357,10 @@ function mineLines(r: Scored, c: Ctx): { pros: Tagged[]; cons: Tagged[] } {
   const m = c.mine;
   const b = r.bike;
   const tu = m.label ? `tu ${m.label}` : "la tuya";
-  if (b.weightG !== null && m.weightG !== null) {
-    const d = m.weightG - b.weightG;
-    if (d >= 200) pros.push({ key: "ligereza", text: `${kg(d)} menos que ${tu} (${kg(b.weightG)} frente a ${kg(m.weightG)})` });
+  const bw = weightOf(b);
+  if (bw !== null && m.weightG !== null) {
+    const d = m.weightG - bw;
+    if (d >= 200) pros.push({ key: "ligereza", text: `${kg(d)} menos que ${tu} (${kgB(b)} frente a ${kg(m.weightG)})` });
     else if (d <= -300) cons.push({ key: "ligereza", text: `Pesa ${kg(-d)} más que ${tu}` });
   }
   if (b.tier !== null && m.tier !== null) {
@@ -350,11 +375,11 @@ function mineLines(r: Scored, c: Ctx): { pros: Tagged[]; cons: Tagged[] } {
     const ds = r.sizeFit.size.stackMm! - m.ref.stackMm!;
     const dr = r.sizeFit.size.reachMm! - m.ref.reachMm!;
     const mm = (n: number) => `${n > 0 ? "+" : ""}${Math.round(n)} mm`;
-    if (d <= 15) pros.push({ key: "geometria", text: `Geometría casi igual que ${tu}: stack ${mm(ds)}, reach ${mm(dr)} en la talla ${r.sizeFit.size.label}` });
+    if (d <= 15) pros.push({ key: "geometria", text: `Geometría casi igual que ${tu}: stack ${mm(ds)}, reach ${mm(dr)} en la ${talla(r.sizeFit.size.label)}` });
     else if (d >= 30)
       cons.push({
         key: "geometria",
-        text: `Geometría distinta de ${tu}: stack ${mm(ds)}, reach ${mm(dr)} en la talla ${r.sizeFit.size.label}${ds <= 0 && dr >= 0 ? " (irás más estirado)" : ds >= 0 && dr <= 0 ? " (irás más erguido)" : ""}`,
+        text: `Geometría distinta de ${tu}: stack ${mm(ds)}, reach ${mm(dr)} en la ${talla(r.sizeFit.size.label)}${ds <= 0 && dr >= 0 ? " (irás más estirado)" : ds >= 0 && dr <= 0 ? " (irás más erguido)" : ""}`,
       });
   }
   return { pros, cons };
@@ -376,7 +401,9 @@ function buildPros(r: Scored, role: RoleKey, c: Ctx): string[] {
   const size = sizePro(r, c);
   if (size) list.push({ key: "talla", text: size });
   const out: Tagged[] = [];
-  for (const t of list) if (!out.some((x) => x.key === t.key)) out.push(t);
+  // Si hay que subirla en brazos, su peso de verdad ya lo dice «cargable»: fuera la comparación de ligereza
+  const sinRepetir = list.some((t) => t.key === "cargable") ? list.filter((t) => t.key !== "ligereza") : list;
+  for (const t of sinRepetir) if (!out.some((x) => x.key === t.key)) out.push(t);
   return out.slice(0, PROS.max).map((t) => t.text);
 }
 
@@ -389,7 +416,7 @@ function absoluteCons(r: Scored, a: Answers): Tagged[] {
   const cons: Tagged[] = [];
   if (r.overBudget) cons.push({ key: "precio", text: `${eur(bike.priceCents - a.presupuesto * 100)} por encima de tu presupuesto` });
   if (r.clearanceMm !== null && r.clearanceMm < 0) {
-    cons.push({ key: "talla", text: `Con tu entrepierna no pasas por encima del tubo en la talla ${sizeFit.size.label}` });
+    cons.push({ key: "talla", text: `Con tu entrepierna no pasas por encima del tubo en la ${talla(sizeFit.size.label)}` });
   } else if (r.clearanceMm !== null && r.clearanceMm < STANDOVER_MARGIN_MM) {
     cons.push({ key: "talla", text: `Holgura justa sobre el tubo (${Math.round(r.clearanceMm / 10)} cm)` });
   }
@@ -398,10 +425,11 @@ function absoluteCons(r: Scored, a: Answers): Tagged[] {
       key: "talla",
       text: sizeFit.alternative
         ? `Estás entre la talla ${sizeFit.size.label} y la ${sizeFit.alternative.label}: pruébala antes de comprar`
-        : `Tu altura queda justo en el límite de la talla ${sizeFit.size.label}: pruébala antes de comprar`,
+        : `Tu altura queda justo en el límite de la ${talla(sizeFit.size.label)}: pruébala antes de comprar`,
     });
   }
   if (sizeFit.fit === "estimada") cons.push({ key: "talla", text: `${bike.brand} no publica tabla de tallas: la talla es estimada` });
+  if (sizeFit.fit === "unica") cons.push({ key: "talla", text: `Talla única: ${bike.brand} no publica para qué alturas; pruébala antes de comprar` });
   const pr = effectivePriorities(a);
   if (pr.has("alcance") && bike.electric && s.rangeKm === null)
     cons.push({ key: "alcance", text: `${bike.brand} no publica la autonomía${s.batteryWh ? `: con ${s.batteryWh} Wh, compruébala para tus ${a.salida} km` : ""}` });
@@ -413,7 +441,7 @@ function absoluteCons(r: Scored, a: Answers): Tagged[] {
     const missing = ciudadKit(bike).filter(([has]) => !has).map(([, n]) => n);
     if (missing.length) cons.push({ key: "ciudad", text: asked(a, "ciudad", `Sin ${listJoin(missing)} de serie`) });
   }
-  if (pr.has("ligereza") && bike.weightG === null)
+  if ((pr.has("ligereza") || pr.has("cargable")) && weightOf(bike) === null)
     cons.push({ key: "ligereza", text: chose(a, "ligereza") ? `Pediste ligereza, pero ${bike.brand} no publica el peso` : `${bike.brand} no publica el peso` });
   if (pr.has("autonomia") && bike.electric && s.batteryWh === null) cons.push({ key: "autonomia", text: `${bike.brand} no publica la batería` });
   if (pr.has("componentes") && s.groupset === null) cons.push({ key: "componentes", text: `${bike.brand} no publica el grupo de transmisión` });
@@ -429,19 +457,27 @@ function unmetCons(r: Scored, c: Ctx): Tagged[] {
     const v = r.parts[key];
     if (v === null || v === undefined || v > 0.4) continue;
     switch (key) {
-      case "ligereza":
-        if (b.weightG === null) break;
+      case "ligereza": {
+        const bw = weightOf(b);
+        const tw = weightOf(t);
+        if (bw === null || b.pct.weightAny === null) break;
         out.push({
           key: "ligereza",
           text: asked(
             c.a,
             "ligereza",
-            r !== c.top && t.weightG !== null && b.weightG > t.weightG
-              ? `Pesa ${kg(b.weightG)}: ${kg(b.weightG - t.weightG)} más que la n.º 1`
-              : `Pesa ${kg(b.weightG)}: más que el ${pct(b.pct.weight!)} de las de su tipo`,
+            r !== c.top && tw !== null && bw > tw
+              ? `Pesa ${kgB(b)}: ${kg(bw - tw)} más que la n.º 1`
+              : `Pesa ${kgB(b)}: más que el ${pct(b.pct.weightAny)} de las de su tipo`,
           ),
         });
         break;
+      }
+      case "cargable":
+        if (weightOf(b) !== null) out.push({ key: "cargable", text: `Pesa ${kgB(b)}: pesada para subirla en brazos al tren o por escaleras` });
+        break;
+      case "presupuesto":
+        break; // no es un defecto: sale en «La que te ahorra dinero»
       case "componentes":
         if (b.tier !== null && b.specs.groupset) out.push({ key: "componentes", text: asked(c.a, "componentes", `${b.specs.groupset}, gama ${tierName(b.tier)}`) });
         break;
@@ -526,8 +562,10 @@ function vsTopCons(r: Scored, c: Ctx): Tagged[] {
     out.push({ key: "cambio", text: "Cambio mecánico; la n.º 1 lo lleva electrónico" });
   }
   if (t.specs.powerMeter && !b.specs.powerMeter && sportBike(b)) out.push({ key: "potencia", text: "Sin potenciómetro; la n.º 1 lo trae de serie" });
-  if (b.weightG !== null && t.weightG !== null && b.weightG - t.weightG >= 300)
-    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `Pesa ${kg(b.weightG)}: ${kg(b.weightG - t.weightG)} más que la n.º 1`) });
+  const bw = weightOf(b);
+  const tw = weightOf(t);
+  if (bw !== null && tw !== null && bw - tw >= 300)
+    out.push({ key: "ligereza", text: asked(c.a, "ligereza", `Pesa ${kgB(b)}: ${kg(bw - tw)} más que la n.º 1`) });
   if (!r.overBudget && -cheaperBy >= 10000) out.push({ key: "precio", text: `${eur(-cheaperBy)} más cara que la n.º 1` });
   return out;
 }
@@ -559,8 +597,9 @@ function weakestCon(r: Scored, c: Ctx): Tagged {
   const b = r.bike;
   const cands: { v: number; t: Tagged }[] = [];
   if (b.category !== "bici-infantil") cands.push({ v: b.quality.total / 10, t: { key: "calidad", text: `Su punto menos fuerte: calidad-precio ${dec(b.quality.total)}/10 frente a las de su tipo` } });
-  if (b.pct.weight !== null && b.weightG !== null) cands.push({ v: 1 - b.pct.weight, t: { key: "ligereza", text: `Su punto menos fuerte: pesa ${kg(b.weightG)}, más que el ${pct(b.pct.weight)} de las de su tipo` } });
-  if (b.weightG === null) cands.push({ v: 0.45, t: { key: "ligereza", text: `${b.brand} no publica el peso` } });
+  if (b.pct.weightAny !== null && weightOf(b) !== null)
+    cands.push({ v: 1 - b.pct.weightAny, t: { key: "ligereza", text: `Su punto menos fuerte: pesa ${kgB(b)}, más que el ${pct(b.pct.weightAny)} de las de su tipo` } });
+  if (weightOf(b) === null) cands.push({ v: 0.45, t: { key: "ligereza", text: `${b.brand} no publica el peso` } });
   if (b.tier !== null && b.specs.groupset) cands.push({ v: (b.tier - 1) / 4, t: { key: "componentes", text: `Su punto menos fuerte: grupo ${b.specs.groupset}, gama ${tierName(b.tier)}` } });
   const others = c.group.filter((o) => o !== r);
   if (others.length && others.every((o) => o.bike.priceCents < b.priceCents)) cands.push({ v: 0.3, t: { key: "precio", text: `La más cara de tus ${c.group.length} opciones` } });
@@ -582,7 +621,7 @@ const PRIORITY_NAME: Partial<Record<ScoreKey, string>> = {
   comodidad: "comodidad", ligereza: "ligereza", componentes: "componentes", ahorro: "precio", versatilidad: "versatilidad",
   autonomia: "autonomía", ciudad: "equipamiento urbano", rendimiento: "postura deportiva", potencia: "potenciómetro",
   aero: "aerodinámica", geometria: "geometría parecida a la tuya", alcance: "autonomía para tus km", par: "motor para cuestas",
-  plegable: "que sea plegable",
+  plegable: "que sea plegable", cargable: "poco peso para subirla en brazos", presupuesto: "aprovechar tu presupuesto",
   recorrido: "la suspensión que pide tu terreno", telescopica: "tija telescópica", cargo: "que sea de carga",
   alforjas: "portabultos para alforjas",
 };
@@ -593,7 +632,7 @@ function whyLine(r: Scored, role: RoleKey, c: Ctx): string {
     case "encaja": {
       // Solo se nombra lo que de verdad se ha podido medir en esta bici
       const all = c.a.prioridades.length ? c.a.prioridades : [...effectivePriorities(c.a).keys()];
-      const keys = all.filter((k) => r.parts[k] !== null && r.parts[k] !== undefined && r.parts[k]! >= 0.5).slice(0, 2);
+      const keys = all.filter((k) => k !== "presupuesto" && r.parts[k] !== null && r.parts[k] !== undefined && r.parts[k]! >= 0.5).slice(0, 2);
       if (!keys.length) return "La que más encaja con lo que nos has contado.";
       return c.a.prioridades.length
         ? `La que mejor cumple lo que pediste: ${listJoin(keys.map((k) => PRIORITY_NAME[k] ?? k))}.`
@@ -631,19 +670,21 @@ function story(r: Scored, role: RoleKey, c: Ctx, pros: string[], cons: string[])
 
   // Talla
   const range = sizeFit.size.heightMin && sizeFit.size.heightMax ? ` (de ${sizeFit.size.heightMin} a ${sizeFit.size.heightMax} cm)` : "";
-  let talla =
+  let tallaTxt =
     sizeFit.fit === "oficial"
-      ? `Para ${metres(a.altura)} te corresponde la talla ${sizeFit.size.label}${range}, según la tabla de tallas de ${bike.brand}.`
+      ? `Para ${metres(a.altura)} te corresponde la ${talla(sizeFit.size.label)}${range}, según la tabla de tallas de ${bike.brand}.`
       : sizeFit.fit === "estimada"
-        ? `Para ${metres(a.altura)} te corresponde la talla ${sizeFit.size.label}${range}. ${bike.brand} no publica tabla de tallas, así que la estimamos a partir de su geometría.`
-        : `Para ${metres(a.altura)} estás entre la talla ${sizeFit.size.label}${sizeFit.alternative ? ` y la ${sizeFit.alternative.label}` : ""}. Te proponemos la ${sizeFit.size.label}; la de más stack te llevará más erguido y la de más reach, más estirado. Si puedes, pruébalas.`;
+        ? `Para ${metres(a.altura)} te corresponde la ${talla(sizeFit.size.label)}${range}. ${bike.brand} no publica tabla de tallas, así que la estimamos a partir de su geometría.`
+        : sizeFit.fit === "unica"
+          ? `Es de talla única y ${bike.brand} no publica para qué alturas. Si puedes, pruébala antes de comprar.`
+          : `Para ${metres(a.altura)} estás entre la talla ${sizeFit.size.label}${sizeFit.alternative ? ` y la ${sizeFit.alternative.label}` : ""}. Te proponemos la ${sizeFit.size.label}; la de más stack te llevará más erguido y la de más reach, más estirado. Si puedes, pruébalas.`;
   if (r.clearanceMm !== null) {
-    talla +=
+    tallaTxt +=
       r.clearanceMm >= 0
         ? ` Con tu entrepierna de ${a.entrepierna} cm te ${r.clearanceMm < 15 ? "queda apenas 1 cm" : `quedan unos ${Math.round(r.clearanceMm / 10)} cm`} de holgura sobre el tubo.`
         : ` Ojo: con tu entrepierna de ${a.entrepierna} cm el tubo queda ${Math.round(-r.clearanceMm / 10)} cm por encima; no podrías apoyar los pies con comodidad.`;
   }
-  out.push(talla);
+  out.push(tallaTxt);
 
   // Por qué está en la lista
   out.push(`${ROLE_SENTENCE[role]}. ${whyLine(r, role, c)}`);
@@ -663,7 +704,8 @@ function story(r: Scored, role: RoleKey, c: Ctx, pros: string[], cons: string[])
     }
     if (key === "comodidad") facts.push(`Su postura es más erguida que la del ${pct(v)} de las bicis que encajan contigo.`);
     if (key === "rendimiento") facts.push(`Su postura es más deportiva que la del ${pct(v)} de las bicis que encajan contigo.`);
-    if (key === "ligereza" && bike.weightG) facts.push(`Pesa ${kg(bike.weightG)}: más ligera que el ${pct(v)} de las bicis de su tipo.`);
+    if (key === "ligereza" && weightOf(bike)) facts.push(`Pesa ${kgB(bike)}: más ligera que el ${pct(v)} de las bicis de su tipo.`);
+    if (key === "cargable" && weightOf(bike)) facts.push(`Pesa ${kgB(bike)}: ${v >= 0.8 ? "fácil" : v >= 0.4 ? "se puede" : "pesada"} de subir en brazos.`);
     if (key === "componentes" && s.groupset)
       facts.push(
         `Monta ${s.groupset}${bike.tier ? `, gama ${TIER_LABELS[bike.tier]}` : ""}${s.shifting === "electronico" ? ", con cambio electrónico" : ""}${s.brakes ? `, y frenos de ${label(s.brakes)!.toLowerCase()}` : ""}.`,
@@ -704,7 +746,7 @@ export function explainAll<T extends Scored>(
   mine: Mine = NO_MINE,
 ): (T & Explanation & { role: RoleKey })[] {
   if (!group.length) return [];
-  const weights = group.map((r) => r.bike.weightG).filter((w): w is number => w !== null);
+  const weights = group.map((r) => weightOf(r.bike)).filter((w): w is number => w !== null);
   const ctx: Ctx = { a, group, top: group[0], avgWeightG: avg(weights), mine };
   return group.map((r, i) => {
     const role = roles[i] ?? "otra";
