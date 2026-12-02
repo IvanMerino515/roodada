@@ -75,6 +75,14 @@ const POR_TIENDA: Record<string, Origen> = {
     label: "Solo en dólares",
     help: "Solo vende en dólares (también a España), sin IVA ni aranceles: compra directa desde China. No lo convertimos a euros: el cambio y los impuestos dependen del día y del pedido.",
   }),
+  "winspace-oficial": () => ({
+    label: "Solo en dólares",
+    help: "Su tienda oficial cobra en dólares también desde España, sin IVA ni aranceles: compra directa desde China. No lo convertimos a euros: el cambio y los impuestos dependen del día y del pedido.",
+  }),
+  "cycplus-oficial": () => ({
+    label: "Solo en dólares",
+    help: "Su tienda oficial cobra en dólares también desde España. No lo convertimos a euros: el cambio y los impuestos dependen del día y del pedido.",
+  }),
   "elves-uk-europa": () => ({
     label: "Solo en libras",
     help: "Es su agente oficial para Reino Unido y Europa y solo vende en libras, con IVA británico. No lo convertimos a euros: el cambio depende del día. Según sus condiciones, a la mayoría de la UE no cobra envío ni aranceles extra.",
@@ -109,6 +117,9 @@ export function shortStore(name: string | null, brand: string) {
 /** Precio en otra moneda que la nota de la base guarda tal cual («Precio base: 3.449 $», «Precio: 3.200 £») */
 export function foreignPrice(notes: string | null): string | null {
   if (!notes || !/PENDIENTE DE CONVERTIR/i.test(notes)) return null;
+  // Formato inglés «US$ 4,299.00» (Winspace, Cycplus, Lezyne, Magene, 2-12-2026) → «4.299 $»
+  const us = notes.match(/US\$ ?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/);
+  if (us) return `${us[1].replace(/,/g, ".")} $`;
   const m = notes.match(/(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)? ?([$£])/);
   return m ? `${m[1]} ${m[2]}` : null;
 }
