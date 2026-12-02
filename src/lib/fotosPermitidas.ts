@@ -82,11 +82,18 @@ export const FOTOS: WebFotos[] = [
   { host: "media.ffycdn.net", rutas: ["/eu/moustache-bikes"] }, // Moustache
 ];
 
-/** Patrones para images.remotePatterns de Next: «/ruta/**» en los compartidos */
-export const remotePatterns = FOTOS.flatMap(({ host, rutas }) =>
+/** Patrones para images.remotePatterns de Next: «/ruta/**» en los compartidos.
+ * Next admite como mucho 50 patrones (error «Array must contain at most 50 element(s)», 2-12-2026): por eso
+ * va UN patrón por web y, si tiene varias rutas, juntas con llaves «{ruta1,ruta2}/**» (picomatch, el mismo
+ * que usa Next; probado: solo pasan esas carpetas completas, igual que antes). */
+export const remotePatterns = FOTOS.map(({ host, rutas }) =>
   rutas
-    ? rutas.map((r) => ({ protocol: "https" as const, hostname: host, pathname: `${r}/**` }))
-    : [{ protocol: "https" as const, hostname: host }],
+    ? {
+        protocol: "https" as const,
+        hostname: host,
+        pathname: rutas.length === 1 ? `${rutas[0]}/**` : `{${rutas.join(",")}}/**`,
+      }
+    : { protocol: "https" as const, hostname: host },
 );
 
 /** ¿Se puede mostrar esta foto? (misma regla que remotePatterns) */
