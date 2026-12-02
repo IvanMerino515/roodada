@@ -4,6 +4,9 @@ import type { Bike } from "./catalog/types";
 import { CATEGORY_LABEL, DISCIPLINE_LABEL, kg, label, priceLabel } from "./format";
 import { TIER_LABELS } from "./recommender/tiers";
 
+/** Marcas cuyas bicis se suelen customizar al comprarlas (grupo, ruedas, cockpit…): el peso publicado orienta poco */
+const PESO_CUSTOMIZABLE = new Set(["avenger"]);
+
 export type SpecRow = {
   group: string;
   label: string;
@@ -42,7 +45,7 @@ function shiftingText(b: Bike): string | null {
 }
 
 export const SPEC_ROWS: SpecRow[] = [
-  { group: "General", label: "Precio", value: (b) => priceLabel(b), better: "lower", numeric: (b) => (b.priceState === "ok" || b.priceState === "desde" || b.priceState === "estimado" ? b.priceCents : null) },
+  { group: "General", label: "Precio", value: (b) => priceLabel(b), better: "lower", numeric: (b) => (b.priceState === "ok" || b.priceState === "desde" || b.priceState === "estimado" || b.priceState === "convertido" ? b.priceCents : null) },
   { group: "General", label: "Calidad-precio", value: (b) => (b.category === "bici-infantil" ? null : `${b.quality.total.toLocaleString("es-ES", { useGrouping: "always" })}/10`), better: "higher", numeric: (b) => (b.category === "bici-infantil" ? null : b.quality.total) },
   { group: "General", label: "Tipo", value: (b) => `${CATEGORY_LABEL[b.category]} · ${DISCIPLINE_LABEL[b.specs.discipline]}` },
   { group: "General", label: "Eléctrica", value: (b) => yes(b.electric) },
@@ -54,6 +57,8 @@ export const SPEC_ROWS: SpecRow[] = [
     better: "lower",
     // La estimación no compite por "la más ligera": solo pesos oficiales
     numeric: (b) => b.weightG,
+    // Marcas cuyas bicis el comprador suele customizar (Edgar, 2-12-2026): aviso visible bajo el peso
+    note: (b) => (PESO_CUSTOMIZABLE.has(b.brandSlug) ? "Esta bici suele customizarse al comprarla: el peso puede variar mucho." : null),
     // ⓘ en los dos casos (Edgar, 25 nov 2026): de dónde sale el peso
     info: (b) =>
       b.weightG !== null

@@ -24,6 +24,8 @@ export type ListingRow = {
   main_image_url: string | null;
   official_url: string;
   specs: Record<string, unknown> | null;
+  /** Moneda original si el precio en € es una conversión (offers.original_currency; ver load.ts convertedCurrencies) */
+  converted_currency?: string | null;
 };
 
 /** Peso estimado de `variants` (scripts/catalogo/modelo_peso.py en la base de datos) */
@@ -192,6 +194,8 @@ const PRECIO_ESTIMADO = new Set(["berria"]);
 function priceState(r: ListingRow): Bike["priceState"] {
   if (r.best_final_price_cents === null) return r.in_stock_offers > 0 ? "sin_euros" : "agotada";
   if (PRECIO_ESTIMADO.has(r.brand_slug)) return "estimado";
+  // Tienda que solo vende en $ o £: precio convertido a € (decisión de Edgar, 2-12-2026: «Desde X €» + nota en la ficha)
+  if (r.converted_currency) return "convertido";
   return r.specs?.price_from === true ? "desde" : "ok";
 }
 
@@ -227,8 +231,7 @@ function baseBike(r: ListingRow, sizes: Size[], estimate: Bike["weightEstimate"]
 function finishBike(b: BaseBike, dist: Distributions, formula: QualityFormula): Bike {
   const d = dist[cohortKey(b)] ?? { price: [], weight: [], tyre: [], battery: [] };
   const pct = {
-    // Sin precio en euros (0): precio neutro, para no puntuarla como la más barata
-    price: (b.priceCents > 0 ? percentile(d.price, b.priceCents) : null) ?? 0.5,
+    price: percentile(d.price, b.priceCents) ?? 0.5,
     weight: percentile(d.weight, b.weightG),
     weightAny: b.weightG !== null ? percentile(d.weight, b.weightG) : percentile(d.weight, b.weightEstimate?.grams ?? null),
     tyre: percentile(d.tyre, b.specs.tyreWidthMm),

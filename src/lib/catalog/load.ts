@@ -86,6 +86,33 @@ async function brandPriceOverrides(variantIds?: number[]): Promise<Map<number, {
   return out;
 }
 
+/**
+ * Bicis cuyo precio en € es una conversión desde $ o £ (offers.original_currency, migración 20261202200000):
+ * { variantId: moneda }. Si la columna aún no existe en la base (migración sin ejecutar), mapa vacío.
+ */
+async function convertedCurrencies(): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  for (let from = 0; ; from += 1000) {
+    const r = await supabase()
+      .from("offers")
+      .select("variant_id,original_currency")
+      .eq("is_active", true)
+      .not("original_currency", "is", null)
+      .order("id")
+      .range(from, from + 999);
+    if (r.error) return out;
+    for (const o of (r.data ?? []) as { variant_id: number; original_currency: string }[]) out.set(o.variant_id, o.original_currency);
+    if ((r.data ?? []).length < 1000) break;
+  }
+  return out;
+}
+
+/** Marca las filas con precio convertido (ver convertedCurrencies) */
+function withConverted(rows: Record<string, unknown>[], conv: Map<number, string>) {
+  if (!conv.size) return rows;
+  return rows.map((r) => (conv.has(r.variant_id as number) ? { ...r, converted_currency: conv.get(r.variant_id as number) } : r));
+}
+
 /** Lista en tandas de 200 (para filtros «in» que van en la dirección de la petición) */
 const tandas = <T,>(list: T[], n = 200): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
@@ -107,15 +134,16 @@ export async function getCatalog({ sizes = true }: { sizes?: boolean } = {}): Pr
   "use cache";
   cacheLife("days");
   cacheTag("catalogo");
-  const [raw, sizeRows, formula, estimates, over] = await Promise.all([
+  const [raw, sizeRows, formula, estimates, over, conv] = await Promise.all([
     selectAll<Record<string, unknown>>("variant_listing", LISTING_COLUMNS, "variant_id"),
     sizes ? selectAll<SizeRow>("variant_sizes", SIZE_COLUMNS, "id") : Promise.resolve([]),
     getFormula(),
     // Solo las bicis con estimación (unas 1.000 de 4.700 filas)
     selectAll<WeightEstimateRow>("variants", ESTIMATE_COLUMNS, "id", { notNull: "weight_estimated_g" }),
     brandPriceOverrides(),
+    convertedCurrencies(),
   ]);
-  return buildCatalog(withBrandPrice(raw, over).map(toListingRow), sizeRows, formula, estimates);
+  return buildCatalog(withConverted(withBrandPrice(raw, over), conv).map(toListingRow), sizeRows, formula, estimates);
 }
 
 /**
@@ -185,8 +213,8 @@ async function loadBikes(slugs: string[]): Promise<Bike[]> {
   ]);
   const raw = (listing.data ?? []) as unknown as Record<string, unknown>[];
   if (!raw.length) return [];
-  const over = await brandPriceOverrides(raw.map((r) => r.variant_id as number));
-  const rows = withBrandPrice(raw, over).map(toListingRow);
+  const [over, conv] = await Promise.all([brandPriceOverrides(raw.map((r) => r.variant_id as number)), convertedCurrencies()]);
+  const rows = withConverted(withBrandPrice(raw, over), conv).map(toListingRow);
   const ids = rows.map((r) => r.variant_id);
   const [sizes, estimates] = await Promise.all([
     retry(() => db.from("variant_sizes").select(SIZE_COLUMNS).in("variant_id", ids)),
@@ -233,7 +261,7 @@ export async function getAlternatives(bike: Pick<Bike, "id" | "modelId" | "categ
     getCohortStats(),
     getFormula(),
   ]);
-  const rows = ((listing.data ?? []) as unknown as Record<string, unknown>[]).map(toListingRow);
+  const rows = withConverted((listing.data ?? []) as unknown as Record<string, unknown>[], await convertedCurrencies()).map(toListingRow);
   const ids = rows.map((r) => r.variant_id);
   const estimates = ids.length ? ((await retry(() => db.from("variants").select(ESTIMATE_COLUMNS).in("id", ids))).data ?? []) : [];
   const built = rows.map((r) => buildBike(r, [], formula, dist, estimates as WeightEstimateRow[])).filter((b) => b.inStock);
@@ -308,6 +336,8 @@ export type BikeDetail = {
     store: string;
     storeSlug: string | null;
     checkedAt: string;
+    /** Si el precio en € es una conversión: moneda e importe originales y cambio del BCE usado */
+    converted: { currency: string; originalMinor: number; rate: number; date: string } | null;
   } | null;
   /** Precio en otra moneda tal cual lo da la tienda («3.449 $»), si no hay precio en € */
   foreignPrice: string | null;
@@ -368,6 +398,15 @@ export async function getBikeDetail(id: number): Promise<BikeDetail> {
   const best = byRank(brandOffers.length ? brandOffers : all)[0];
   const st = one(best?.stores);
   const otherOffers = groupOtherOffers(all.filter((o) => o !== best && one(o.stores) && one(o.stores)?.kind !== "marca_directa"));
+  // Aparte (y sin romper la ficha si la migración del precio convertido aún no está): el cambio de la oferta principal
+  let converted: NonNullable<BikeDetail["offer"]>["converted"] = null;
+  if (best) {
+    const c = await db.from("offers").select("original_currency,original_price_minor,fx_rate,fx_date").eq("id", best.id).maybeSingle();
+    const d = c.data as { original_currency: string | null; original_price_minor: number | null; fx_rate: number | string | null; fx_date: string | null } | null;
+    if (!c.error && d?.original_currency && d.original_price_minor !== null && d.fx_rate !== null && d.fx_date) {
+      converted = { currency: d.original_currency, originalMinor: d.original_price_minor, rate: Number(d.fx_rate), date: d.fx_date };
+    }
+  }
   return {
     photos,
     geometryImage: (media.data ?? []).find((m) => m.kind === "geometria")?.source_url ?? null,
@@ -386,6 +425,7 @@ export async function getBikeDetail(id: number): Promise<BikeDetail> {
           store: st?.name ?? "Web oficial",
           storeSlug: st?.slug ?? null,
           checkedAt: best.last_checked_at,
+          converted,
         }
       : null,
     foreignPrice: foreignPrice((variant.data as { data_notes: string | null } | null)?.data_notes ?? null),

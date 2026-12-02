@@ -19,7 +19,7 @@ import { TrackEvent } from "@/components/TrackEvent";
 import { bikeDescription, bikeTitle, breadcrumbJsonLd, productJsonLd } from "@/lib/seo";
 import { PriceChecked } from "@/components/PriceChecked";
 import { CATEGORY_LABEL, day, DISCIPLINE_LABEL, eur, NO_PRICE } from "@/lib/format";
-import { otraTienda, priceOrigin, shortStore, tallasTexto } from "@/lib/priceOrigin";
+import { convertedHelp, otraTienda, priceOrigin, shortStore, tallasTexto } from "@/lib/priceOrigin";
 import { InfoTip } from "@/components/InfoTip";
 
 /** Importe con céntimos («89,90 €»), para el envío */
@@ -201,13 +201,13 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
                 label="Cómo leemos este precio"
                 text={
                   <>
-                    Precio de la web oficial de {store}.{origin.help && ` ${origin.help}`}
+                    Precio de la web oficial de {store}.{offer?.converted && ` ${convertedHelp(offer.converted)}`}{origin.help && ` ${origin.help}`}
                     {origin.costsExtra !== false && " No incluye gastos de envío ni otros costes asociados."}
                   </>
                 }
               >
                 <span className={priceCents === null ? "font-display text-h4" : "font-display text-h3 num"}>
-                  {priceCents === null ? NO_PRICE : `${from ? "Desde " : bike.priceState === "estimado" ? "Precio est. " : ""}${eur(priceCents)}`}
+                  {priceCents === null ? NO_PRICE : `${from || offer?.converted ? "Desde " : bike.priceState === "estimado" ? "Precio est. " : ""}${eur(priceCents)}`}
                 </span>
               </InfoTip>
               {isBest(BRAND) && <Cheapest />}

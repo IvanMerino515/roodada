@@ -8,11 +8,12 @@ export const eur = (cents: number) =>
 export const NO_PRICE = "Precio no disponible en €";
 
 /** El precio tal como se enseña en toda la web: «2.999 €», «Desde 2.999 €», «Precio est. 2.999 €», «Precio no disponible en €» o «Sin stock». */
-export function priceLabel(b: { priceCents: number; priceState?: "ok" | "desde" | "estimado" | "sin_euros" | "agotada" }) {
+export function priceLabel(b: { priceCents: number; priceState?: "ok" | "desde" | "estimado" | "convertido" | "sin_euros" | "agotada" }) {
   if (b.priceState === "sin_euros") return NO_PRICE;
   if (b.priceState === "agotada") return "Sin stock";
   if (b.priceState === "estimado") return `Precio est. ${eur(b.priceCents)}`;
-  return b.priceState === "desde" ? `Desde ${eur(b.priceCents)}` : eur(b.priceCents);
+  // «convertido»: tienda en $ o £, precio pasado a € (la ficha explica el cambio)
+  return b.priceState === "desde" || b.priceState === "convertido" ? `Desde ${eur(b.priceCents)}` : eur(b.priceCents);
 }
 
 /** Número entero con separador de miles siempre: «4.142» (en español, por defecto, 4 cifras van sin punto) */

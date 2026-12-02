@@ -7,6 +7,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { getCatalog, getPreviousPrices } from "@/lib/catalog/load";
 import type { Bike, Category } from "@/lib/catalog/types";
 import { CATEGORY_LABEL } from "@/lib/format";
+import { aLaVenta } from "@/lib/landings";
 import { siteJsonLd } from "@/lib/seo";
 
 // Título con lo que la gente busca (28-11-2026): «comparador de bicicletas» y «elegir bici». El lema sigue en el H1
@@ -22,7 +23,7 @@ const n = (v: number) => v.toLocaleString("es-ES", { useGrouping: "always" });
 export default async function HomePage() {
   const bikes = await getCatalog();
   // Mismo número en toda la web (intro, comparador y guía): bicis a la venta (en stock y con precio)
-  const forSale = bikes.filter((b) => b.inStock);
+  const forSale = aLaVenta(bikes);
   const brands = new Set(forSale.map((b) => b.brand)).size;
   const sizes = forSale.reduce((sum, b) => sum + b.sizes.length, 0);
   const picks = bestPerCategory(bikes);

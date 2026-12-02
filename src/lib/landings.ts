@@ -64,10 +64,12 @@ export const TOPES_PRECIO = [500, 1000, 1500, 2000, 3000, 5000];
 
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 /**
- * Bicis que salen en el catálogo: en stock, con precio en euros o sin él (marcas que solo dan precio en $, como
- * Winspace, Avenger o Elves). Decisión de Edgar, 2-12-2026: si están en la base de datos, salen en toda la web.
+ * Bicis a la venta = en stock y con precio en € (también el convertido de $ o £). ⚠️ ES EL ÚNICO CRITERIO DE TODA LA WEB:
+ * portada, recomendador (funnelCounts), comparador y landings cuentan lo mismo (Edgar, 2-12-2026: «los números tienen que
+ * coincidir»). Las tiendas en $ o £ salen porque su precio se convierte a € en la base (precio_convertido), no por saltarse
+ * este criterio.
  */
-export const aLaVenta = (bikes: Bike[]) => bikes.filter((b) => b.inStock || b.priceState === "sin_euros");
+export const aLaVenta = (bikes: Bike[]) => bikes.filter((b) => b.inStock);
 /** Solo las que tienen precio en euros: para cifras de precio, páginas de precio y «mejores» */
 export const conPrecio = (bikes: Bike[]) => bikes.filter((b) => b.inStock);
 

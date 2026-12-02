@@ -66,6 +66,7 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0722/4360/9902", // 3T
       "/s/files/1/0828/8980/2039", // Colnago
       "/s/files/1/0690/0383/7664", // Avenger
+      "/s/files/1/0912/6101/0215", // Winspace
       "/s/files/1/0995/9846/7411", // Lazer
       "/s/files/1/0652/6920/3105", // Hammerhead (SRAM)
       "/s/files/1/0714/6687/7176", // Bryton

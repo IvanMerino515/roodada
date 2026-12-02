@@ -23,19 +23,14 @@ describe("páginas de tipo", () => {
     expect(findLanding(bikes, ["no-existe"])).toBeUndefined();
   });
 
-  it("las bicis sin precio en euros salen en el catálogo pero no en las cifras de precio", () => {
+  it("un solo criterio de «a la venta» (stock + precio en €): sin precio en € no cuenta en ningún sitio", () => {
     const base = conPrecio(bikes)[0];
     const sinEur = { ...base, id: -1, modelId: -1, inStock: false, priceCents: 0, priceState: "sin_euros" as const };
-    expect(aLaVenta([sinEur])).toHaveLength(1);
-    expect(conPrecio([sinEur])).toHaveLength(0);
+    expect(aLaVenta([sinEur])).toHaveLength(0);
+    expect(aLaVenta(bikes)).toEqual(bikes.filter((b) => b.inStock));
     const r = resumen([sinEur]);
-    expect(r.total).toBe(1);
+    expect(r.total).toBe(0);
     expect(r.min).toBeNull();
-    expect(r.sinEuros).toBe(1);
-    expect(introLanding("bicis", r)[0]).toContain("sin precio en euros");
-    const mixto = resumen([base, sinEur]);
-    expect(mixto.min).toBe(base.priceCents);
-    expect(mixto.sinEuros).toBe(1);
   });
 
   it("el resumen cuadra con las bicis y no repite modelo entre las mejores", () => {

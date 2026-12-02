@@ -71,21 +71,22 @@ const POR_TIENDA: Record<string, Origen> = {
   "argon18-oficial-es": PVP_EN_TIENDAS,
   "look-oficial-es": PVP_EN_TIENDAS,
   "moustache-oficial-es": PVP_EN_TIENDAS,
+  // Tiendas en $ o £: el precio en € es una conversión (2-12-2026). El texto del cambio lo añade convertedHelp()
   "avenger-oficial": () => ({
-    label: "Solo en dólares",
-    help: "Solo vende en dólares (también a España), sin IVA ni aranceles: compra directa desde China. No lo convertimos a euros: el cambio y los impuestos dependen del día y del pedido.",
+    label: "Convertido de dólares",
+    help: "Vende sin IVA ni aranceles: compra directa desde China. El precio final depende del cambio del día y de los impuestos del pedido.",
   }),
   "winspace-oficial": () => ({
-    label: "Solo en dólares",
-    help: "Su tienda oficial cobra en dólares también desde España, sin IVA ni aranceles: compra directa desde China. No lo convertimos a euros: el cambio y los impuestos dependen del día y del pedido.",
+    label: "Convertido de dólares",
+    help: "Vende sin IVA ni aranceles: compra directa desde China. El precio final depende del cambio del día y de los impuestos del pedido.",
   }),
   "cycplus-oficial": () => ({
-    label: "Solo en dólares",
-    help: "Su tienda oficial cobra en dólares también desde España. No lo convertimos a euros: el cambio y los impuestos dependen del día y del pedido.",
+    label: "Convertido de dólares",
+    help: "El precio final depende del cambio del día y de los impuestos del pedido.",
   }),
   "elves-uk-europa": () => ({
-    label: "Solo en libras",
-    help: "Es su agente oficial para Reino Unido y Europa y solo vende en libras, con IVA británico. No lo convertimos a euros: el cambio depende del día. Según sus condiciones, a la mayoría de la UE no cobra envío ni aranceles extra.",
+    label: "Convertido de libras",
+    help: "Es su agente oficial para Reino Unido y Europa, con IVA británico. Según sus condiciones, a la mayoría de la UE no cobra envío ni aranceles extra. El precio final depende del cambio del día.",
     costsExtra: false,
   }),
 };
@@ -106,6 +107,22 @@ export function priceOrigin(storeSlug: string | null, brand: string, opts: { fro
     };
   }
   return { label: "Precio para España", help: null };
+}
+
+const MONEDA: Record<string, { nombre: string; simbolo: string }> = {
+  USD: { nombre: "dólares estadounidenses", simbolo: "US$" },
+  GBP: { nombre: "libras esterlinas", simbolo: "£" },
+};
+
+/**
+ * Nota de la ficha cuando el precio en € es una conversión (decisión de Edgar, 2-12-2026: sin el cambio, con un aviso simple):
+ * «El precio de esta bici está convertido a euros porque el proveedor vende en dólares estadounidenses (4.299 US$). El tipo de
+ * cambio puede haber variado en el momento de la consulta.»
+ */
+export function convertedHelp(c: { currency: string; originalMinor: number }): string {
+  const m = MONEDA[c.currency] ?? { nombre: c.currency, simbolo: c.currency };
+  const original = (c.originalMinor / 100).toLocaleString("es-ES", { useGrouping: "always", maximumFractionDigits: 2 });
+  return `El precio de esta bici está convertido a euros porque el proveedor vende en ${m.nombre} (${original} ${m.simbolo}). El tipo de cambio puede haber variado en el momento de la consulta.`;
 }
 
 /** «Trek España (web oficial)» → «Trek»; «Pivot Europa (tienda oficial…)» → «Pivot» */

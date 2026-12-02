@@ -42,7 +42,8 @@ export function productJsonLd(
 ) {
   const url = abs(`/bici/${b.slug}`);
   const images = [...new Set([b.imageUrl, ...photos.map((p) => p.url)])].filter(Boolean).slice(0, 5).map(abs);
-  const withOffer = offer && offer.priceCents !== null && b.priceState === "ok";
+  // «convertido» (tienda en $ o £, precio pasado a €) también lleva precio: decisión de Edgar, 2-12-2026
+  const withOffer = offer && offer.priceCents !== null && (b.priceState === "ok" || b.priceState === "convertido");
   const extra = others.filter((o) => o.priceCents !== null && o.priceCents > 0);
   const ofertaJsonLd = (): Record<string, unknown> | undefined => {
     if (!withOffer) return undefined;
