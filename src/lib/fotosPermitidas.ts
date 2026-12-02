@@ -50,6 +50,9 @@ export const FOTOS: WebFotos[] = [
   { host: "res.garmin.com" }, // Garmin
   { host: "es.magene.com" }, // Magene
   { host: "sigma.bike" }, // Sigma
+  { host: "www.winspace.cc" }, // Winspace
+  { host: "images.pondigital.solutions" }, // BBB
+  { host: "magicshine-shop.com" }, // Magicshine
   // Dominios compartidos: solo la ruta de cada marca
   {
     host: "cdn.shopify.com",
@@ -68,6 +71,8 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0714/6687/7176", // Bryton
       "/s/files/1/0859/6861/7790", // iGPSPORT
       "/s/files/1/0636/7749/7600", // Coospo
+      "/s/files/1/0043/1246/5494", // Lezyne
+      "/s/files/1/0413/9597/8398", // Cycplus
     ],
   },
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
