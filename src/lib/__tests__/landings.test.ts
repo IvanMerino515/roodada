@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../recommender/__tests__/fixtures/catalogo.json";
 import { buildCatalog, type ListingRow, type SizeRow } from "../catalog/build";
 import { preguntasFicha } from "../fichaPreguntas";
-import { aLaVenta, allLandings, findLanding, introLanding, MIN_BICIS, preguntasLanding, resumen } from "../landings";
+import { aLaVenta, allLandings, conPrecio, findLanding, introLanding, MIN_BICIS, preguntasLanding, resumen } from "../landings";
 import { DEFAULT_FORMULA } from "../recommender/quality";
 
 const bikes = buildCatalog(fixture.listing as ListingRow[], fixture.sizes as SizeRow[], DEFAULT_FORMULA);
@@ -23,12 +23,27 @@ describe("páginas de tipo", () => {
     expect(findLanding(bikes, ["no-existe"])).toBeUndefined();
   });
 
+  it("las bicis sin precio en euros salen en el catálogo pero no en las cifras de precio", () => {
+    const base = conPrecio(bikes)[0];
+    const sinEur = { ...base, id: -1, modelId: -1, inStock: false, priceCents: 0, priceState: "sin_euros" as const };
+    expect(aLaVenta([sinEur])).toHaveLength(1);
+    expect(conPrecio([sinEur])).toHaveLength(0);
+    const r = resumen([sinEur]);
+    expect(r.total).toBe(1);
+    expect(r.min).toBeNull();
+    expect(r.sinEuros).toBe(1);
+    expect(introLanding("bicis", r)[0]).toContain("sin precio en euros");
+    const mixto = resumen([base, sinEur]);
+    expect(mixto.min).toBe(base.priceCents);
+    expect(mixto.sinEuros).toBe(1);
+  });
+
   it("el resumen cuadra con las bicis y no repite modelo entre las mejores", () => {
     const l = allLandings(bikes)[0];
     const r = resumen(bikes.filter(l.filtro));
     expect(r.total).toBe(aLaVenta(bikes).filter(l.filtro).length);
-    expect(r.min).toBeLessThanOrEqual(r.mediana);
-    expect(r.mediana).toBeLessThanOrEqual(r.max);
+    expect(r.min!).toBeLessThanOrEqual(r.mediana!);
+    expect(r.mediana!).toBeLessThanOrEqual(r.max!);
     expect(new Set(r.mejores.map((b) => b.modelId)).size).toBe(r.mejores.length);
     expect(introLanding(l.nombre, r)[0]).toContain(l.nombre);
     expect(preguntasLanding(l.nombre, r).length).toBeGreaterThanOrEqual(3);

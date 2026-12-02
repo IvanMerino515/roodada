@@ -227,7 +227,8 @@ function baseBike(r: ListingRow, sizes: Size[], estimate: Bike["weightEstimate"]
 function finishBike(b: BaseBike, dist: Distributions, formula: QualityFormula): Bike {
   const d = dist[cohortKey(b)] ?? { price: [], weight: [], tyre: [], battery: [] };
   const pct = {
-    price: percentile(d.price, b.priceCents) ?? 0.5,
+    // Sin precio en euros (0): precio neutro, para no puntuarla como la más barata
+    price: (b.priceCents > 0 ? percentile(d.price, b.priceCents) : null) ?? 0.5,
     weight: percentile(d.weight, b.weightG),
     weightAny: b.weightG !== null ? percentile(d.weight, b.weightG) : percentile(d.weight, b.weightEstimate?.grams ?? null),
     tyre: percentile(d.tyre, b.specs.tyreWidthMm),

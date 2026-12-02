@@ -20,7 +20,7 @@ export default async function MarcasIndex() {
   for (const b of sale) {
     const cur = by.get(b.brandSlug) ?? { nombre: b.brand, n: 0, min: Infinity };
     cur.n++;
-    cur.min = Math.min(cur.min, b.priceCents);
+    if (b.inStock) cur.min = Math.min(cur.min, b.priceCents);
     by.set(b.brandSlug, cur);
   }
   const marcas = [...by.entries()].filter(([, v]) => v.n >= MIN_BICIS).sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, "es"));
@@ -40,7 +40,7 @@ export default async function MarcasIndex() {
           <li key={slug}>
             <Link href={`/marcas/${slug}`} className="grid gap-0.5 bg-white border border-border p-2 h-full no-underline hover:underline focus-inset">
               <span className="font-display text-h4 uppercase">{v.nombre}</span>
-              <span className="eyebrow num">{int(v.n)} bicis · desde {eur(v.min)}</span>
+              <span className="eyebrow num">{int(v.n)} bicis · {v.min === Infinity ? "precio no disponible en €" : `desde ${eur(v.min)}`}</span>
             </Link>
           </li>
         ))}

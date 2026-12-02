@@ -1,7 +1,7 @@
 // Páginas de entrada por tipo de bici (/bicis/…) y por marca (/marcas/…): qué páginas existen, qué
 // bicis entran en cada una y el resumen que abre la página, calculado con los datos. Funciones puras.
 import type { Bike, Category, Discipline } from "./catalog/types";
-import { CATEGORY_LABEL, eur, int } from "./format";
+import { CATEGORY_LABEL, eur, int, priceLabel } from "./format";
 
 /** Por debajo de esto, la página no se publica: una lista de 2 bicis no responde a nadie */
 export const MIN_BICIS = 5;
@@ -63,8 +63,13 @@ export type Landing = {
 export const TOPES_PRECIO = [500, 1000, 1500, 2000, 3000, 5000];
 
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-/** Bicis que cuentan: a la venta y con precio en euros */
-export const aLaVenta = (bikes: Bike[]) => bikes.filter((b) => b.inStock);
+/**
+ * Bicis que salen en el catálogo: en stock, con precio en euros o sin él (marcas que solo dan precio en $, como
+ * Winspace, Avenger o Elves). Decisión de Edgar, 2-12-2026: si están en la base de datos, salen en toda la web.
+ */
+export const aLaVenta = (bikes: Bike[]) => bikes.filter((b) => b.inStock || b.priceState === "sin_euros");
+/** Solo las que tienen precio en euros: para cifras de precio, páginas de precio y «mejores» */
+export const conPrecio = (bikes: Bike[]) => bikes.filter((b) => b.inStock);
 
 /** Todas las páginas de tipo que tienen al menos MIN_BICIS bicis a la venta */
 export function allLandings(bikes: Bike[]): Landing[] {
@@ -132,7 +137,7 @@ export function allLandings(bikes: Bike[]): Landing[] {
     const total = sale.filter(base.filtro).length;
     let anterior = 0;
     for (const tope of TOPES_PRECIO) {
-      const f = (b: Bike) => base.filtro(b) && b.priceCents <= tope * 100;
+      const f = (b: Bike) => base.filtro(b) && b.inStock && b.priceCents <= tope * 100;
       const n = sale.filter(f).length;
       if (n >= MIN_BICIS && n < total && n > anterior) {
         const precio = eur(tope * 100);
@@ -163,14 +168,24 @@ const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
 };
+/** «entre 999 € y 9.999 €» con su aviso si alguna no tiene precio en euros */
+const entre = (r: Resumen) =>
+  r.min === null || r.max === null
+    ? "sin precio en euros publicado (la marca o la tienda solo lo dan en otra moneda)"
+    : `entre ${eur(r.min)} y ${eur(r.max)}${r.sinEuros ? ` (${int(r.sinEuros)} sin precio en euros)` : ""}`;
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const mitad = (r: Resumen) => (r.mediana === null ? "" : ` La mitad cuesta menos de ${eur(r.mediana)}.`);
 const kg = (g: number) => `${(g / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} kg`;
 
 export type Resumen = {
   total: number;
   marcas: [string, string, number][]; // [slug, nombre, nº]
-  min: number;
-  max: number;
-  mediana: number;
+  /** Sin ninguna con precio en euros: null */
+  min: number | null;
+  max: number | null;
+  mediana: number | null;
+  /** Cuántas no tienen precio en euros */
+  sinEuros: number;
   pesoMediano: string | null;
   conPesoOficial: number;
   electricas: number;
@@ -180,7 +195,8 @@ export type Resumen = {
 /** Las cifras de una lista de bicis (a la venta) y sus mejores por calidad-precio, una por modelo */
 export function resumen(bikes: Bike[], cuantas = 8): Resumen {
   const sale = aLaVenta(bikes);
-  const prices = sale.map((b) => b.priceCents);
+  const priced = conPrecio(bikes);
+  const prices = priced.map((b) => b.priceCents);
   const byBrand = new Map<string, [string, string, number]>();
   for (const b of sale) {
     const cur = byBrand.get(b.brandSlug) ?? [b.brandSlug, b.brand, 0];
@@ -189,7 +205,8 @@ export function resumen(bikes: Bike[], cuantas = 8): Resumen {
   }
   const weights = sale.map((b) => b.weightG).filter((w): w is number => w !== null);
   const seen = new Set<number>();
-  const mejores = [...sale]
+  // Las mejores, entre las que tienen precio en euros; si ninguna lo tiene, entre todas
+  const mejores = [...(priced.length ? priced : sale)]
     .filter((b) => b.category === "bici-infantil" || b.quality.coverage >= 0.6)
     .sort((a, b) => b.quality.total - a.quality.total || a.priceCents - b.priceCents)
     .filter((b) => (seen.has(b.modelId) ? false : (seen.add(b.modelId), true)))
@@ -197,9 +214,10 @@ export function resumen(bikes: Bike[], cuantas = 8): Resumen {
   return {
     total: sale.length,
     marcas: [...byBrand.values()].sort((a, b) => b[2] - a[2]),
-    min: Math.min(...prices),
-    max: Math.max(...prices),
-    mediana: median(prices) ?? 0,
+    min: prices.length ? Math.min(...prices) : null,
+    max: prices.length ? Math.max(...prices) : null,
+    mediana: median(prices),
+    sinEuros: sale.length - priced.length,
     pesoMediano: weights.length >= MIN_BICIS ? kg(median(weights)!) : null,
     conPesoOficial: weights.length,
     electricas: sale.filter((b) => b.electric).length,
@@ -211,7 +229,7 @@ export function resumen(bikes: Bike[], cuantas = 8): Resumen {
 export function introLanding(nombre: string, r: Resumen) {
   const top = r.marcas.slice(0, 3).map(([, n]) => n);
   return [
-    `Hay ${int(r.total)} ${nombre} a la venta en Roodada, de ${int(r.marcas.length)} marcas, entre ${eur(r.min)} y ${eur(r.max)}. La mitad cuesta menos de ${eur(r.mediana)}.`,
+    `Hay ${int(r.total)} ${nombre} a la venta en Roodada, de ${int(r.marcas.length)} marcas, ${entre(r)}.${mitad(r)}`,
     `${top.length > 1 ? `${top.slice(0, -1).join(", ")} y ${top.at(-1)} son las marcas` : `${top[0]} es la marca`} con más modelos${r.pesoMediano ? `, y el peso típico, cuando la marca lo publica, es de ${r.pesoMediano}` : ""}.`,
   ];
 }
@@ -223,7 +241,7 @@ export function preguntasLanding(nombre: string, r: Resumen): Pregunta[] {
   const out: Pregunta[] = [
     {
       q: `¿Cuánto cuestan las ${nombre}?`,
-      a: `Entre ${eur(r.min)} y ${eur(r.max)}. La mitad de las ${int(r.total)} que hay a la venta cuesta menos de ${eur(r.mediana)}. Son precios de la web de cada marca o de la tienda que la vende.`,
+      a: `${cap(entre(r))}.${mitad(r)} Son precios de la web de cada marca o de la tienda que la vende.`,
     },
     {
       q: `¿Qué marcas tienen más ${nombre}?`,
@@ -257,7 +275,7 @@ export function introMarca(marca: string, r: Resumen, porTipo: [Category, number
   const lista = porTipo.map(([c, n]) => `${int(n)} ${CATEGORY_COUNT[c]}`);
   const tipos = lista.length > 1 ? `${lista.slice(0, -1).join(", ")} y ${lista.at(-1)}` : lista[0];
   return [
-    `${marca} tiene ${int(r.total)} bicis a la venta en Roodada: ${tipos}. Cuestan entre ${eur(r.min)} y ${eur(r.max)}, y la mitad menos de ${eur(r.mediana)}.`,
+    `${marca} tiene ${int(r.total)} bicis a la venta en Roodada: ${tipos}. ${r.min === null ? cap(entre(r)) : `Cuestan ${entre(r)}`}.${mitad(r)}`,
     r.electricas ? `${int(r.electricas)} son eléctricas.` : `Ninguna es eléctrica.`,
   ];
 }
@@ -267,7 +285,7 @@ export function preguntasMarca(marca: string, r: Resumen, porTipo: [Category, nu
   return [
     {
       q: `¿Cuánto cuestan las bicis ${marca}?`,
-      a: `Entre ${eur(r.min)} y ${eur(r.max)}. La mitad de las ${int(r.total)} que tiene a la venta cuesta menos de ${eur(r.mediana)}, según su web oficial o la tienda que la vende.`,
+      a: `${cap(entre(r))}.${mitad(r)} Según su web oficial o la tienda que la vende.`,
     },
     {
       q: `¿Qué tipos de bici hace ${marca}?`,
@@ -338,7 +356,7 @@ export function preguntasPrecio(landing: Landing, r: Resumen, bikes: Bike[]): Pr
       q: `¿Qué ${base} comprar por menos de ${precio}?`,
       a: `Las que mejor nota calidad-precio tienen ahora: ${r.mejores
         .slice(0, 3)
-        .map((b) => `${b.brand} ${b.name} (${eur(b.priceCents)}, ${b.quality.total.toLocaleString("es-ES")}/10)`)
+        .map((b) => `${b.brand} ${b.name} (${priceLabel(b)}, ${b.quality.total.toLocaleString("es-ES")}/10)`)
         .join(", ")}. Hay ${int(r.total)} en total, de ${int(r.marcas.length)} marcas.`,
     },
   ];
@@ -391,13 +409,13 @@ export function preguntasMarcaTipo(marca: string, nombre: string, r: Resumen, bi
   const out: Pregunta[] = [
     {
       q: `¿Cuánto cuestan las ${nombre}?`,
-      a: `Entre ${eur(r.min)} y ${eur(r.max)}. La mitad de las ${int(r.total)} que tiene a la venta cuesta menos de ${eur(r.mediana)}.`,
+      a: `${cap(entre(r))}.${mitad(r)}`,
     },
     {
       q: `¿Cuál es la mejor calidad-precio?`,
       a: `Ahora mismo: ${r.mejores
         .slice(0, 3)
-        .map((b) => `${b.name} (${eur(b.priceCents)}, ${b.quality.total.toLocaleString("es-ES")}/10)`)
+        .map((b) => `${b.name} (${priceLabel(b)}, ${b.quality.total.toLocaleString("es-ES")}/10)`)
         .join(", ")}, comparadas con bicis parecidas de todas las marcas.`,
     },
   ];
@@ -423,7 +441,7 @@ export function introMarcaTipo(marca: string, tipoNombre: string, r: Resumen, bi
   for (const b of aLaVenta(bikes)) subtipos.set(b.specs.discipline, (subtipos.get(b.specs.discipline) ?? 0) + 1);
   const lista = [...subtipos.entries()].sort((a, b) => b[1] - a[1]).map(([d, n]) => `${modalidad(d)} (${int(n)})`);
   return [
-    `${marca} tiene ${int(r.total)} ${tipoNombre} a la venta en Roodada, entre ${eur(r.min)} y ${eur(r.max)}. La mitad cuesta menos de ${eur(r.mediana)}.`,
+    `${marca} tiene ${int(r.total)} ${tipoNombre} a la venta en Roodada, ${entre(r)}.${mitad(r)}`,
     lista.length > 1 ? `Por modalidad: ${lista.join(", ")}.` : r.pesoMediano ? `El peso típico, donde ${marca} lo publica, es de ${r.pesoMediano}.` : `Las mejores por calidad-precio, abajo.`,
   ];
 }

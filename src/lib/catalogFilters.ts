@@ -100,8 +100,9 @@ export function applyFilters(bikes: Bike[], f: CatalogFilters): Bike[] {
       (!f.categoria || b.category === f.categoria) &&
       (!f.subtipo || b.specs.discipline === f.subtipo) &&
       (!f.electrica || b.electric === (f.electrica === "si")) &&
-      (!f.precioMin || b.priceCents >= f.precioMin * 100) &&
-      (!f.precioMax || b.priceCents <= f.precioMax * 100) &&
+      // Con filtro de precio, fuera las que no tienen precio en euros
+      (!f.precioMin || (b.priceCents > 0 && b.priceCents >= f.precioMin * 100)) &&
+      (!f.precioMax || (b.priceCents > 0 && b.priceCents <= f.precioMax * 100)) &&
       // Marca elegida (slug) o escrita a mano: vale el nombre, sin tildes ni mayúsculas
       (!f.marca || b.brandSlug === f.marca || normalize(b.brand) === normalize(f.marca.trim())) &&
       (!f.material || b.frameMaterial === f.material) &&
@@ -112,8 +113,9 @@ export function applyFilters(bikes: Bike[], f: CatalogFilters): Bike[] {
   );
   const by: Record<SortKey, (a: Bike, b: Bike) => number> = {
     calidad: (a, b) => b.quality.total - a.quality.total || a.priceCents - b.priceCents,
-    "precio-asc": (a, b) => a.priceCents - b.priceCents,
-    "precio-desc": (a, b) => b.priceCents - a.priceCents,
+    // sin precio en euros, al final
+    "precio-asc": (a, b) => (a.priceCents || Infinity) - (b.priceCents || Infinity),
+    "precio-desc": (a, b) => (b.priceCents || -Infinity) - (a.priceCents || -Infinity),
     // sin peso publicado, al final
     peso: (a, b) => (a.weightG ?? Infinity) - (b.weightG ?? Infinity),
   };

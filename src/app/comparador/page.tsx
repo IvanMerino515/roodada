@@ -13,6 +13,7 @@ import { AnimatedCount } from "@/components/GuideMotion";
 import { CatalogSkeleton, ContentEnter } from "@/components/Skeletons";
 import { TrackEvent } from "@/components/TrackEvent";
 import { getCatalog } from "@/lib/catalog/load";
+import { aLaVenta } from "@/lib/landings";
 import {
   applyFilters, facetOptions, filtersToSearch, GAMAS, PAGE_SIZE, parseFilters, SORTS, type CatalogFilters,
 } from "@/lib/catalogFilters";
@@ -42,7 +43,7 @@ export default function ComparatorPage({ searchParams }: PageProps<"/comparador"
 
 async function Catalog({ filters: f }: { filters: CatalogFilters }) {
   // Sin tallas: el comparador no las usa y el catálogo pesa la mitad
-  const bikes = (await getCatalog({ sizes: false })).filter((b) => b.inStock);
+  const bikes = aLaVenta(await getCatalog({ sizes: false }));
   const facets = facetOptions(bikes);
   const list = applyFilters(bikes, f);
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
