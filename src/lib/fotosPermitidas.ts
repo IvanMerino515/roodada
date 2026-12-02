@@ -46,6 +46,10 @@ export const FOTOS: WebFotos[] = [
   { host: "www.stevensbikes.de" },
   { host: "www.elvesbikes.co.uk" },
   { host: "resource.pon.bike" }, // Gazelle
+  { host: "es-eu.wahoofitness.com" }, // Wahoo
+  { host: "res.garmin.com" }, // Garmin
+  { host: "es.magene.com" }, // Magene
+  { host: "sigma.bike" }, // Sigma
   // Dominios compartidos: solo la ruta de cada marca
   {
     host: "cdn.shopify.com",
@@ -60,6 +64,10 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0828/8980/2039", // Colnago
       "/s/files/1/0690/0383/7664", // Avenger
       "/s/files/1/0995/9846/7411", // Lazer
+      "/s/files/1/0652/6920/3105", // Hammerhead (SRAM)
+      "/s/files/1/0714/6687/7176", // Bryton
+      "/s/files/1/0859/6861/7790", // iGPSPORT
+      "/s/files/1/0636/7749/7600", // Coospo
     ],
   },
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
