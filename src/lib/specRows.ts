@@ -4,8 +4,12 @@ import type { Bike } from "./catalog/types";
 import { CATEGORY_LABEL, DISCIPLINE_LABEL, kg, label, priceLabel } from "./format";
 import { TIER_LABELS } from "./recommender/tiers";
 
-/** Marcas cuyas bicis se suelen customizar al comprarlas (grupo, ruedas, cockpit…): el peso publicado orienta poco */
-const PESO_CUSTOMIZABLE = new Set(["avenger"]);
+/**
+ * Marcas cuyas bicis se customizan al comprarlas (su web deja elegir grupo, ruedas, cockpit…): el peso puede variar mucho.
+ * Edgar, 3-12-2026: aviso DENTRO del ⓘ del peso, detrás del de oficial/estimado (si hay peso oficial, se enseña el oficial).
+ */
+const PESO_CUSTOMIZABLE = new Set(["avenger", "elves", "winspace"]);
+const AVISO_CUSTOM = "Esta bici suele customizarse al comprarla: el peso puede variar mucho.";
 
 export type SpecRow = {
   group: string;
@@ -57,15 +61,17 @@ export const SPEC_ROWS: SpecRow[] = [
     better: "lower",
     // La estimación no compite por "la más ligera": solo pesos oficiales
     numeric: (b) => b.weightG,
-    // Marcas cuyas bicis el comprador suele customizar (Edgar, 2-12-2026): aviso visible bajo el peso
-    note: (b) => (PESO_CUSTOMIZABLE.has(b.brandSlug) ? "Esta bici suele customizarse al comprarla: el peso puede variar mucho." : null),
-    // ⓘ en los dos casos (Edgar, 25 nov 2026): de dónde sale el peso
-    info: (b) =>
-      b.weightG !== null
-        ? `El peso de esta bicicleta es el oficial declarado por ${b.brand}.`
-        : b.weightEstimate
-          ? `El peso en este caso es estimado, ya que ${b.brand} no publica el peso oficial de esta bicicleta.`
-          : null,
+    // ⓘ en los dos casos (Edgar, 25 nov 2026): de dónde sale el peso; y en las customizables, además el aviso (3 dic 2026)
+    info: (b) => {
+      const origen =
+        b.weightG !== null
+          ? `El peso de esta bicicleta es el oficial declarado por ${b.brand}.`
+          : b.weightEstimate
+            ? `El peso en este caso es estimado, ya que ${b.brand} no publica el peso oficial de esta bicicleta.`
+            : null;
+      const custom = PESO_CUSTOMIZABLE.has(b.brandSlug) ? AVISO_CUSTOM : null;
+      return [origen, custom].filter(Boolean).join(" ") || null;
+    },
   },
   { group: "General", label: "Año", value: (b) => (b.modelYear ? String(b.modelYear) : null) },
   // Bici rígida con tija telescópica (gravel, sobre todo): sin apartado Suspensión, el dato va aquí y solo si es «Sí»
