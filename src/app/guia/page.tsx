@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 
 import { BienvenidaGuia } from "@/components/BienvenidaGuia";
-import { Guide } from "@/components/Guide";
 import { JsonLd } from "@/components/JsonLd";
+import { QueNecesitas } from "@/components/QueNecesitas";
+import { getAccesorios } from "@/lib/accesorios/load";
+import { getCatalog } from "@/lib/catalog/load";
+import { aLaVenta } from "@/lib/landings";
 import { guiaJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -13,12 +16,20 @@ export const metadata: Metadata = {
   alternates: { canonical: "/guia" },
 };
 
-export default function GuidePage() {
+const n = (v: number) => v.toLocaleString("es-ES", { useGrouping: "always" });
+
+export default async function GuidePage() {
+  // Mismo número que en toda la web: bicis a la venta (aLaVenta)
+  const venta = aLaVenta(await getCatalog({ sizes: false }));
+  const marcas = new Set(venta.map((b) => b.brandSlug)).size;
+  // Si fallan los accesorios, el recomendador de bicis sigue funcionando
+  const accesorios = await getAccesorios().catch(() => []);
   return (
     <div className="wrap pt-4 pb-8">
       <JsonLd data={guiaJsonLd()} />
       <BienvenidaGuia />
-      <Guide />
+      {/* Primera pregunta: bici o accesorio (recomendador único, 3-12-2026) */}
+      <QueNecesitas bicis={n(venta.length)} marcas={n(marcas)} accesorios={accesorios} />
     </div>
   );
 }

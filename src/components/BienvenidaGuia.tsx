@@ -6,7 +6,14 @@ import { useEffect, useRef } from "react";
 /** Se guarda en el navegador que ya la ha visto (localStorage). No es una cookie ni un dato personal: no pide permiso. */
 const CLAVE = "roodada_bienvenida_guia";
 
+/**
+ * En local (npm run dev) sale SIEMPRE, para revisarla como la ve alguien que entra por primera vez (Edgar, 3-12-2026).
+ * En la web publicada (npm run build) sigue saliendo solo la primera vez.
+ */
+const SIEMPRE = process.env.NODE_ENV === "development";
+
 const visto = () => {
+  if (SIEMPRE) return false;
   try {
     return localStorage.getItem(CLAVE) === "1";
   } catch {
@@ -15,7 +22,7 @@ const visto = () => {
 };
 
 /**
- * Bienvenida del recomendador (texto de Edgar, 26-11-2026): sale solo la primera vez en cada navegador.
+ * Bienvenida del recomendador (texto de Edgar, 26-11-2026; adaptado al recomendador de bici y accesorio, 3-12-2026): sale solo la primera vez en cada navegador.
  * Se cierra con «Empezar», la ✕, Esc o pulsando fuera; cualquiera de ellas la marca como vista.
  */
 export function BienvenidaGuia() {
@@ -56,16 +63,16 @@ export function BienvenidaGuia() {
         </h2>
         <h3 className="eyebrow font-semibold mt-0.5">¿Qué hacemos aquí?</h3>
         <p>
-          Te hacemos unas preguntas según tu nivel de Roodador (lo metido que estés en este mundillo) y te recomendamos la bici que
-          mejor te puede encajar.
+          Primero nos dices qué necesitas hoy: una bici o un accesorio (ciclocomputador, luz con radar…). Después te hacemos unas
+          preguntas según tu nivel de Roodador (lo metido que estés en este mundillo) y te recomendamos lo que mejor te puede encajar.
         </p>
-        <p>Te preguntaremos:</p>
+        <p>Para la bici, te preguntaremos:</p>
         <ul className="list-none m-0 p-0 flex flex-wrap gap-1">
           {["¿Cuántas veces sales por semana?", "¿Qué presupuesto tienes?", "¿Qué tipo de bici buscas?"].map((t) => (
             <li key={t} className="border border-border px-1 py-0.5 text-small">{t}</li>
           ))}
         </ul>
-        <p>Al final te enseñamos hasta 5 bicis que creemos que van mejor con lo que buscas.</p>
+        <p>Al final te enseñamos hasta 5 opciones que creemos que van mejor con lo que buscas.</p>
         <h3 className="eyebrow font-semibold mt-0.5">¿Buscas algo que no está o no hemos dado en el clavo?</h3>
         <p>Puedes entrar en nuestro catálogo o en el comparador.</p>
         <p className="bg-surface px-1.5 py-1 font-semibold">¡Nuestra misión es que puedas tomar una decisión con la mejor información posible!</p>

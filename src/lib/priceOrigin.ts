@@ -119,10 +119,10 @@ const MONEDA: Record<string, { nombre: string; simbolo: string }> = {
  * «El precio de esta bici está convertido a euros porque el proveedor vende en dólares estadounidenses (4.299 US$). El tipo de
  * cambio puede haber variado en el momento de la consulta.»
  */
-export function convertedHelp(c: { currency: string; originalMinor: number }): string {
+export function convertedHelp(c: { currency: string; originalMinor: number }, que = "esta bici"): string {
   const m = MONEDA[c.currency] ?? { nombre: c.currency, simbolo: c.currency };
   const original = (c.originalMinor / 100).toLocaleString("es-ES", { useGrouping: "always", maximumFractionDigits: 2 });
-  return `El precio de esta bici está convertido a euros porque el proveedor vende en ${m.nombre} (${original} ${m.simbolo}). El tipo de cambio puede haber variado en el momento de la consulta.`;
+  return `El precio de ${que} está convertido a euros porque el proveedor vende en ${m.nombre} (${original} ${m.simbolo}). El tipo de cambio puede haber variado en el momento de la consulta.`;
 }
 
 /** «Trek España (web oficial)» → «Trek»; «Pivot Europa (tienda oficial…)» → «Pivot» */
