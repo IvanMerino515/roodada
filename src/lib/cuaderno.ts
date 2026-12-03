@@ -44,6 +44,38 @@ export type Post = {
 
 export const POSTS: Post[] = [
   {
+    categoria: "historias",
+    slug: "olano-mundial-rueda-pinchada",
+    titulo: "El Mundial que Olano ganó con una rueda pinchada",
+    tituloSeo: "Olano, Mundial de Duitama 1995: campeón con la rueda pinchada",
+    descripcion:
+      "Duitama, 1995: Olano pincha a 2 km de la meta y gana el Mundial con Induráin segundo. Por qué pudo seguir rodando y por qué hoy 2 de cada 3 bicis de carretera vienen tubeless.",
+    rotulo: "Duitama 1995",
+    tema: "Mundiales",
+    publicada: "2026-12-03",
+    actualizada: "2026-12-03",
+    datosDe: "2026-12-03",
+    minutos: 5,
+    preguntas: [
+      {
+        q: "¿Quién ganó el Mundial de ciclismo en ruta de 1995?",
+        a: "Abraham Olano, el 8 de octubre de 1995 en Duitama (Colombia). Miguel Induráin fue segundo a 35 segundos y Marco Pantani, tercero. Fue el primer español campeón del mundo de ruta.",
+      },
+      {
+        q: "¿Es verdad que Olano ganó el Mundial con una rueda pinchada?",
+        a: "Sí. Pinchó el tubular trasero a unos 2 km de la meta y siguió pedaleando hasta ganar en solitario. Con un tubular se puede rodar un rato pinchado, porque va pegado a la llanta.",
+      },
+      {
+        q: "¿Qué es una bici tubeless ready?",
+        a: "Una bici cuyas ruedas admiten cubiertas sin cámara con líquido sellante, que tapa solo los pinchazos pequeños. Para pasarla a tubeless basta con poner cubiertas tubeless, válvulas y líquido.",
+      },
+      {
+        q: "¿Cuántas bicis vienen preparadas para tubeless?",
+        a: "En Roodada, al menos 2 de cada 3 bicis de carretera y de montaña. En carretera y gravel de más de 5.000 €, el 72 %; por debajo de 1.000 €, el 32 %.",
+      },
+    ],
+  },
+  {
     categoria: "guias",
     slug: "shimano-105-ultegra-dura-ace",
     titulo: "Shimano 105, Ultegra o Dura-Ace: ¿qué cambia?",

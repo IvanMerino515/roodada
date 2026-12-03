@@ -7,12 +7,14 @@ import type { ComponentType, ReactNode } from "react";
 import { Compartir } from "@/components/Compartir";
 import { JsonLd } from "@/components/JsonLd";
 import { PortadaPost } from "@/components/PortadaPost";
+import OlanoMundialRuedaPinchada from "@/content/cuaderno/olano-mundial-rueda-pinchada";
 import Shimano105UltegraDuraAce from "@/content/cuaderno/shimano-105-ultegra-dura-ace";
 import { CATEGORIAS, fechaLarga, post, POSTS, postsOrdenados, SECCION, type Post } from "@/lib/cuaderno";
 import { abs, breadcrumbJsonLd, SITE_NAME, siteUrl } from "@/lib/seo";
 
 /** El texto de cada post (src/content/cuaderno/<slug>.tsx). Al añadir uno: aquí y en POSTS (src/lib/cuaderno.ts) */
 const TEXTOS: Record<string, ComponentType> = {
+  "olano-mundial-rueda-pinchada": OlanoMundialRuedaPinchada,
   "shimano-105-ultegra-dura-ace": Shimano105UltegraDuraAce,
 };
 
