@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { VideoYoutube } from "@/components/VideoYoutube";
+
 // Historia del calendario editorial (jueves 3-12-2026). Datos de la carrera contrastados en bikeraceinfo, Wikipedia y
 // Joan Seguidor (el pinchazo a 2 km y en el tubular trasero solo lo cuenta Joan Seguidor). Cifras de tubeless del
 // catálogo a 3-12-2026: bicis con precio; la marca solo dice «tubeless ready» cuando lo es, así que son mínimos.
@@ -83,6 +85,11 @@ export default function OlanoMundialRuedaPinchada() {
         pedaleando con la rueda medio vacía hasta la línea. Llegó solo. 35 segundos después, Induráin ganó el sprint por la
         plata a Pantani. Doblete español.
       </p>
+      <VideoYoutube
+        id="brmwL6kEhjs"
+        titulo="Abraham Olano gana el Mundial de ciclismo con la rueda pinchada"
+        pie="El final de la carrera, con la rueda trasera de Olano pinchada en los últimos metros. Vídeo de YouTube: al pulsarlo se carga desde youtube-nocookie.com."
+      />
       <Tabla titulo="Mundial de ruta 1995: los cinco primeros" cols={["", "Corredor", "País", "Tiempo"]} filas={PODIO} />
       <p>
         Olano fue el primer español campeón del mundo de ruta. En 1998 ganó también el Mundial contrarreloj y la Vuelta a

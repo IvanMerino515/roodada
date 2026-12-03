@@ -46,7 +46,7 @@ function Tabla({ filas }: { filas: [string, string, string][] }) {
 
 export default function CookiesPage() {
   return (
-    <LegalPage title="Cookies" updated="25 de noviembre de 2026">
+    <LegalPage title="Cookies" updated="3 de diciembre de 2026">
       <p>
         Las cookies y el almacenamiento del navegador son pequeños datos que una web guarda en tu dispositivo. Roodada usa
         los mínimos: los técnicos, que hacen falta para que la web funcione, y los de analítica y afiliación, solo si
@@ -79,6 +79,14 @@ export default function CookiesPage() {
         Además contamos visitas con Vercel Web Analytics y con un registro propio. Ninguno de los dos guarda nada en tu
         navegador ni te identifica, así que funcionan sin pedirte permiso. Los detalles están en la{" "}
         <Link href="/privacidad">política de privacidad</Link>.
+      </p>
+
+      <h2>Vídeos de YouTube</h2>
+      <p>
+        Algunos artículos del Cuaderno de ruta llevan un vídeo de YouTube (Google Ireland Ltd.). Hasta que pulsas «Ver el
+        vídeo» solo se muestra una imagen y no se guarda nada. Al pulsarlo, el vídeo se carga desde youtube-nocookie.com, el
+        modo de privacidad mejorada de YouTube, que no guarda cookies para personalizar anuncios mientras no lo reproduces.
+        Al reproducirlo, YouTube puede guardar sus propios datos según su política de privacidad.
       </p>
 
       <h2>Al salir a una tienda</h2>
