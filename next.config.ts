@@ -20,11 +20,12 @@ const csp = [
   `script-src 'self' 'unsafe-inline' ${[google[0], ...vercel, ...afiliacion].join(" ")}`,
   "style-src 'self' 'unsafe-inline'",
   // Las fotos .avif y .svg se cargan sin optimizar, directamente desde la web de la marca
-  `img-src 'self' data: blob: ${FOTOS.map((f) => `https://${f.host}`).join(" ")} ${[...google, ...afiliacion].join(" ")}`,
+  `img-src 'self' data: blob: ${FOTOS.map((f) => `https://${f.host}`).join(" ")} ${[...google, ...afiliacion].join(" ")} https://i.ytimg.com`,
   "font-src 'self'",
   "media-src 'self'",
   `connect-src 'self' ${[...google, ...vercel, ...afiliacion].join(" ")}`,
-  "frame-src https://vercel.live",
+  // Vídeos del Cuaderno de ruta (VideoYoutube): el reproductor solo se carga al pulsar
+  "frame-src https://vercel.live https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
