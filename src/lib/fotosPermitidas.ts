@@ -53,6 +53,7 @@ export const FOTOS: WebFotos[] = [
   { host: "www.winspace.cc" }, // Winspace
   { host: "images.pondigital.solutions" }, // BBB
   { host: "magicshine-shop.com" }, // Magicshine
+  { host: "bumm.de" }, // Busch & Müller (luces)
   // Dominios compartidos: solo la ruta de cada marca
   {
     host: "cdn.shopify.com",
@@ -74,6 +75,9 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0636/7749/7600", // Coospo
       "/s/files/1/0043/1246/5494", // Lezyne
       "/s/files/1/0413/9597/8398", // Cycplus
+      "/s/files/1/0653/6773/6560", // Knog
+      "/s/files/1/0924/4311/5864", // Lupine
+      "/s/files/1/1550/7393", // See.Sense
     ],
   },
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
