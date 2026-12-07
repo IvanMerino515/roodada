@@ -78,6 +78,8 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0653/6773/6560", // Knog
       "/s/files/1/0924/4311/5864", // Lupine
       "/s/files/1/1550/7393", // See.Sense
+      "/s/files/1/0549/0629/0211", // Ravemen
+      "/s/files/1/0842/9112", // Rockbros (tienda global rockbros.com)
     ],
   },
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
