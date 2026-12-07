@@ -1,0 +1,57 @@
+# Relojes GPS en el front (para Iván y su Claude)
+
+Categoría `electronica-relojes`. Datos: proyecto `proyecto_comparador_ciclismo` (`CONTINUAR.md`). El precio se trata igual que en
+`ACCESORIOS_FRONT.md` (tres casos, ⓘ, envío). **Nada publicado** (`is_published=false`). Actualizado: 7 dic 2026.
+
+## Qué hay (en la BD desde el 7 dic, sin publicar)
+
+- **Garmin:** 56 versiones en 22 modelos (fēnix 9 y E/8, Forerunner 970/570/170/70, Enduro 4, Instinct 3/E/Crossover, Venu 4/X1,
+  vívoactive 6, vívosmart 5, Descent Mk3/G2, quatix 8). Tienda `garmin-oficial-es`.
+- **Polar:** 9 (Street X, Vantage M3/V3, Grit X2 / X2 Pro / X2 Pro Titan, Ignite 3, Pacer / Pacer Pro). Tienda `polar-oficial-es`.
+- **Suunto:** 21 versiones (Race 2 / Race / Race S / Race 3S, Run 2 / Run, Vertical 2 / Vertical, 9 Peak Pro, Ocean). Tienda `suunto-oficial-es`.
+  Versión = familia + edición de Suunto (Acero / Titanio / Solar / 4 GB / 64 GB / tipo de correa). Las ediciones **UTMB World Series** (más baratas)
+  son versiones aparte: no mezclar su precio con la normal. Capturado **con nota** (sus condiciones limitan la redistribución).
+- Criterio de Edgar: solo relojes para correr, bici o nadar (triatlón).
+
+## ⭐ Tamaño de esfera (decisión de Edgar, 7 dic): bien diferenciado, cada uno con su precio
+
+Un mismo reloj se vende en varios tamaños de caja (fēnix 9: 43, 47 y 51 mm) y **cada tamaño tiene su precio**. Esto lía mucho al comprar, así que:
+
+- **Cada tamaño es una versión distinta** (su ficha, su precio, su enlace). Nunca se mezcla el precio de un tamaño con otro.
+- El tamaño está en `variant_sizes.size_label` («47 mm») y en el nombre de la versión («fēnix 9 Pro inReach 47 mm»).
+  Si el reloj solo tiene un tamaño, no lleva talla: el diámetro de la caja está en `specs.case_size_mm`.
+- **Tamaños hermanos** = misma `specs.edicion` (p. ej. todas las «fēnix 9 Pro inReach»). En la ficha, enseñar un selector o fila clara:
+  **«Esfera de 43 mm · 1.199,99 €   |   Esfera de 47 mm · 1.199,99 €   |   Esfera de 51 mm · 1.299,99 €»**, con el tamaño elegido marcado,
+  y en listados y tarjetas el tamaño siempre visible junto al nombre («Esfera de 47 mm»), nunca solo en la ficha.
+- En el comparador, el tamaño de esfera es una fila propia y va arriba.
+- vívosmart 5 (pulsera): la talla es de la pulsera («S/M», «L»), no de esfera: enseñarla como «Talla S/M».
+
+## Colores y materiales
+
+- `variants.colors`: los colores o acabados de esa versión. `specs.opciones`: cada color o material con su precio
+  («Titanio con correa de cuero en marrón: 1.299,99 €»). El precio de la versión es el más barato (con stock si lo hay).
+  Si los precios de `opciones` difieren, avisar «Desde X €» y enseñar la lista.
+
+## Datos de cada reloj (`variants.specs`; vacío = no publicado)
+
+| Dato | Clave | Cómo enseñarlo |
+|---|---|---|
+| Peso | `variants.weight_g` | Con correa (como se lleva). |
+| Diámetro de caja | `case_size_mm` | «47 mm» (si no hay talla). |
+| Caja / cristal / correa | `case_material`, `lens`, `strap` | Texto tal cual. |
+| Pantalla | `screen.technology`, `size_in`, `resolution`, `touch`, `color` | «AMOLED 1,4″ táctil». |
+| Autonomía | `battery_smartwatch_days`, `battery.hours` (`solo_gps` en Garmin; `alto_rendimiento` / `entrenamiento_eficiente` en Polar) | «Hasta 16 días (smartwatch) · 47 h solo GPS». No comparar modos de marcas distintas como si fueran el mismo. Texto completo en `battery_text` (Garmin). |
+| Solar | `battery.solar` | Etiqueta «Solar». |
+| GPS | `gnss`, `multiband` | «Multibanda» como etiqueta. |
+| Resistencia al agua | `water_rating` | «10 ATM», «WR50». |
+| Sensores | `sensors` | pulso óptico, ecg, spo2, barómetro, brújula… |
+| Música / pagos / linterna / llamadas | `music`, `payments`, `flashlight`, `calls` | Etiquetas sí/no. |
+| Mapas / memoria | `maps`, `storage_gb` | |
+| Perfiles | `sport_profiles` | correr, ciclismo, natación, triatlón (Garmin; Polar no lo lista). |
+| Aviso de envío | `availability_note` | Se enseña tal cual (sin stock inmediato). |
+| Qué incluye | `in_box` | Lista. |
+
+## Avisos
+
+- Garmin está capturado **con nota** (sus condiciones prohíben la extracción; decisión de Edgar). Nota en `variants.data_notes`.
+- Polar no publica precio anterior: no se enseña rebaja aunque el precio esté rebajado en su web.

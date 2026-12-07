@@ -86,6 +86,8 @@ export const FOTOS: WebFotos[] = [
     ],
   },
   { host: "cdn.olightstore.es", rutas: ["/image"] }, // Olight España
+  { host: "www.polar.com", rutas: ["/img/cms"] }, // Polar (relojes)
+  { host: "www.suunto.com", rutas: ["/globalassets/productimages"] }, // Suunto (relojes)
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
   { host: "a.storyblok.com", rutas: ["/f/263970"] }, // Colnago
   { host: "cdn11.bigcommerce.com", rutas: ["/s-socd7uniqk", "/s-y6rxtt0m81"] },

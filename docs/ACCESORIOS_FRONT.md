@@ -2,14 +2,14 @@
 
 Decisiones de Edgar sobre cómo enseñar los accesorios (GPS y luces con y sin radar). Los datos los carga el proyecto de datos
 (`proyecto_comparador_ciclismo`; cuaderno `CONTINUAR.md`, backlog B31–B36). Todo está **sin publicar** (`is_published=false`).
-Actualizado: 6 dic 2026 (tarde).
+Actualizado: 7 dic 2026.
 
-## Qué hay en la base (6 dic 2026)
+## Qué hay en la base (7 dic 2026)
 
-- **Luces** (categoría `accesorio-luces`): 440, de las que 25 llevan radar (más Ravemen, 40, pendiente de ejecutar). Marcas: Garmin, Wahoo, Bryton, iGPSPORT, Coospo, Magene,
-  Lezyne, Sigma, BBB, Magicshine, Cycplus, Trek, Giant, Knog, Lupine, Busch & Müller, See.Sense, Specialized, Ravemen, y las que vende la tienda de Trek
-  (Supernova, Spanninga, Herrmans, AXA, Trelock, Electra, Diamant).
+- **Luces** (categoría `accesorio-luces`): 659 de 30 marcas (388 delanteras, 267 traseras, 4 combos radar + faro), 27 con radar.
+  **Todo lo de luces (datos, etiquetas, avisos, marcas especiales): `docs/LUCES_FRONT.md`.**
 - **Ciclocomputadores** (categoría `electronica-ciclocomputadores`).
+- **Relojes** (categoría `electronica-relojes`): todo en `docs/RELOJES_FRONT.md` (⭐ tamaño de esfera bien diferenciado, cada uno con su precio).
 - Hoy `getAccesorios()` (`src/lib/accesorios/load.ts`) **solo trae luces con radar**: hay que abrirlo a las luces sin radar.
 
 ## Precio (un solo criterio de «a la venta» en toda la web: `aLaVenta`)
@@ -38,34 +38,9 @@ Avisos del precio (todos dentro del **ⓘ**):
 - **Envío (B36)**: `stores.shipping_note` (texto, p. ej. «Envío a España 11,90 €; gratis desde 199 € (lupinelights.com).»). En el ⓘ del precio, con la
   forma «la web avisa: …». **Nunca** se suma ni se muestra como precio final. Hoy lo tienen Knog, Lupine, See.Sense y Ravemen; el resto, null (no mostrar nada).
 
-## Luces: etiquetas y datos
+## Luces: etiquetas, datos y erratas
 
-- **«Con radar» / «Sin radar»**: `specs.radar` (true/false). Las delanteras se llaman también **«Focos»** (`specs.position = 'delantera'`; traseras `'trasera'`).
-- `specs.montaje = 'casco'` → «Para casco».
-- `specs.ebike = true` → «Para e-bike» (se alimenta de la batería de la e-bike). `specs.s_pedelec = true` → «Para S-Pedelec».
-- `specs.alimentacion` (cuando existe): `bateria` / `dinamo` / `e-bike` / `pilas`. **Las de dinamo llevan nota** en `data_notes`:
-  «LUZ DE DINAMO: funciona solo con un buje dinamo en la bici (no lleva batería).» → enseñarla en la ficha.
-- `specs.stvzo = true` → homologada en Alemania (StVZO). Lupine vende versiones StVZO e internacionales «(Int)» como productos distintos.
-- `specs.tambien_trasera = true` (Specialized Stix Switch): una sola luz que sirve delante o detrás.
-- `specs.camera = true` (Magicshine Seemee DV): luz trasera con cámara.
-- `specs.indicator = true` (BBB …i Indicator): faro con intermitentes.
-- **Peculiaridad en el ⓘ** (Edgar, 6 dic): `specs.peculiaridad_i` (texto) → se enseña en un ⓘ junto al nombre. P. ej. luz trasera con candado
-  Bluetooth, luz con bocina/claxon, luz con líneas láser (Rockbros). La luz se clasifica como luz normal (delantera/trasera).
-- `specs.unidades = 2`: se venden 2 unidades por ese precio (no es un pack de delantera+trasera; Edgar, 6 dic). Enseñar «2 unidades».
-- `specs.montaje = 'casco'` también en traseras (Rockbros TT30).
-- **Lúmenes estimados desde lux** (Edgar, 4 dic): si existe `specs.lumens_estimado`, `lumens_max` es una conversión nuestra.
-  En el ⓘ de los lúmenes: **«La información original la da en lux y no en lúmenes. Nosotros realizamos la conversión.»**
-  (texto en `specs.lumens_estimado.nota_i`; lux original en `.lux`). Afecta a Sigma AURA, Busch & Müller (delanteras) y una Spanninga.
-  Busch & Müller conserva además `lux_low_beam` / `lux_high_beam`.
-- Autonomía: `specs.battery_hours.max` (la mayor cifra oficial; suele ser el modo más económico/destello). Si solo hay `battery_hours.alta`
-  (Knog Blinder 600/900/1300), es la autonomía a máxima potencia: no compararla como «máxima».
-- **Vacíos = vacíos**: si la ficha oficial no da un dato, no hay dato. Nunca rellenar ni inventar.
-- Aviso de compatibilidad de radares (ya hecho): ⓘ en «Avisa en» («Se entienden con ciclocomputadores de otras marcas…»).
-
-## Erratas oficiales conocidas (ya corregidas en los datos, por si alguien compara con la web de la marca)
-
-- Giant RECON+ HL 1400: su tabla dice «2000 lumens» → 1400 (manda el nombre).
-- Magicshine Ray 1600B: su atributo dice «2600 Lúmenes» → 1600 (manda el nombre).
+Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
 
 ## Pendiente de revisar cuando el front esté montado
 
