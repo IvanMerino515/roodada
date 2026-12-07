@@ -80,8 +80,12 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/1550/7393", // See.Sense
       "/s/files/1/0549/0629/0211", // Ravemen
       "/s/files/1/0842/9112", // Rockbros (tienda global rockbros.com)
+      "/s/files/1/0315/2222", // NiteRider
+      "/s/files/1/0856/2760", // Exposure
+      "/s/files/1/0658/6836", // Moon
     ],
   },
+  { host: "cdn.olightstore.es", rutas: ["/image"] }, // Olight España
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
   { host: "a.storyblok.com", rutas: ["/f/263970"] }, // Colnago
   { host: "cdn11.bigcommerce.com", rutas: ["/s-socd7uniqk", "/s-y6rxtt0m81"] },
