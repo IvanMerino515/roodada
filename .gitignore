@@ -47,3 +47,6 @@ __pycache__/
 # Copias que crea iCloud al sincronizar el Escritorio («archivo 2.ts»): nunca al repositorio
 * 2
 * 2.*
+
+# Salida de la herramienta graphify de Edgar: no va al repositorio
+graphify-out/
