@@ -4,11 +4,13 @@ import { after } from "next/server";
 
 import { esBot as pareceBot } from "@/lib/actividad/eventos";
 import { getBike, getBikeDetail } from "@/lib/catalog/load";
+import { getProductos } from "@/lib/productos/load";
 import { supabase } from "@/lib/supabase/server";
 
 export async function GET(request: Request, { params }: RouteContext<"/ir/[slug]">) {
-  const bike = await getBike((await params).slug);
-  if (!bike) return new Response("Bici no encontrada", { status: 404 });
+  const slug = (await params).slug;
+  const bike = await getBike(slug);
+  if (!bike) return salidaProducto(request, slug);
   const detail = await getBikeDetail(bike.id);
   // ?o=<id>: el botón de otra tienda de la ficha («Ver en Hibike»). Solo vale una oferta activa de esta bici;
   // si no, la de la web oficial, como siempre
@@ -37,6 +39,32 @@ export async function GET(request: Request, { params }: RouteContext<"/ir/[slug]
     // para personas; sin él, o para bots, la página de la tienda tal cual
     headers: {
       Location: (esBot ? null : offer?.affiliateUrl) ?? offer?.url ?? bike.officialUrl,
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/**
+ * Salida de un producto que no es bici (luces, ciclocomputadores, relojes; 8-12-2026): mismas reglas que las bicis (los bots
+ * no se apuntan y nunca van por el enlace de afiliado). Sin oferta (solo PVP), a la web de la marca, sin apuntar el clic.
+ */
+async function salidaProducto(request: Request, slug: string) {
+  const p = (await getProductos()).find((x) => x.slug === slug);
+  if (!p?.salida) return new Response("Producto no encontrado", { status: 404 });
+  const s = p.salida;
+  const esBot = pareceBot(request.headers.get("user-agent"));
+  if (s.ofertaId && !esBot) {
+    const source = sourcePage(request);
+    after(async () => {
+      const { error } = await supabase().rpc("registrar_clic", { p_offer_id: s.ofertaId, p_source_page: source });
+      if (error) console.error("registrar_clic:", error.message);
+    });
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: (esBot ? null : s.afiliado) ?? s.url,
       "X-Robots-Tag": "noindex, nofollow",
       "Cache-Control": "no-store",
     },

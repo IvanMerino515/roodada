@@ -4,6 +4,19 @@ import type { Category, Discipline } from "./catalog/types";
 export const eur = (cents: number) =>
   new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(cents / 100);
 
+/**
+ * Precio con céntimos cuando los tiene (accesorios, 8-12-2026): en una luz de 99,95 € redondear a «100 €» engaña, y los
+ * relojes se leen «1.199,99 €» (RELOJES_FRONT.md). Sin céntimos, igual que eur: «649 €».
+ */
+export const eurExacto = (cents: number) =>
+  new Intl.NumberFormat("es-ES", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: cents % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+    useGrouping: "always",
+  }).format(cents / 100);
+
 /** Texto cuando no hay precio en euros que enseñar (tienda en $ o £, o la web no lo mostraba) */
 export const NO_PRICE = "Precio no disponible en €";
 

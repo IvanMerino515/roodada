@@ -3,17 +3,17 @@
 import { MISSING } from "../format";
 import type { Accesorio, TipoAcc } from "./tipos";
 
-type S = Record<string, unknown>;
-type Fila = { label: string; valor: (s: S, a: Accesorio) => string | null; info?: string };
+export type S = Record<string, unknown>;
+export type Fila = { label: string; valor: (s: S, a: Accesorio) => string | null; info?: string };
 export type Apartado = { titulo: string; filas: { label: string; valor: string | null; info?: string }[] };
 
-const humano = (k: string) => (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ");
-const sino = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : null);
-const lista = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String).join(", ") : typeof v === "string" ? v : null);
-const num = (v: unknown, u: string) => (typeof v === "number" ? `${String(v).replace(".", ",")}${u}` : null);
-const sub = (o: unknown, k: string) => (o && typeof o === "object" ? (o as S)[k] : undefined);
+export const humano = (k: string) => (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ");
+export const sino = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : null);
+export const lista = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String).join(", ") : typeof v === "string" ? v : null);
+export const num = (v: unknown, u: string) => (typeof v === "number" ? `${String(v).replace(".", ",")}${u}` : null);
+export const sub = (o: unknown, k: string) => (o && typeof o === "object" ? (o as S)[k] : undefined);
 /** {fijo_max: 11, solo_radar: 19} → «Fijo max: 11 h · Solo radar: 19 h»; {max: 30} → «Hasta 30 h» */
-function horas(v: unknown): string | null {
+export function horas(v: unknown): string | null {
   if (typeof v === "number") return `Hasta ${v} h`;
   if (!v || typeof v !== "object") return null;
   const e = Object.entries(v as S).filter(([, x]) => typeof x === "number") as [string, number][];
@@ -22,7 +22,7 @@ function horas(v: unknown): string | null {
   if (e.length === 2 && e.some(([k]) => k === "min") && e.some(([k]) => k === "max")) return `De ${(v as S).min} a ${(v as S).max} h`;
   return e.map(([k, x]) => `${humano(k)}: ${x} h`).join(" · ");
 }
-const texto = (v: unknown) => (typeof v === "string" && v ? v : typeof v === "number" ? String(v) : null);
+export const texto = (v: unknown) => (typeof v === "string" && v ? v : typeof v === "number" ? String(v) : null);
 
 /**
  * Compatibilidad radar ↔ GPS (Edgar, 3-12-2026, probado en la vida real). Sale solo en la ficha, en el ⓘ de «Avisa en»,

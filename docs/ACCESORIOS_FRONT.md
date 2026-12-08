@@ -48,7 +48,22 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
   Lezyne sin lúmenes ni autonomía; muchas de las marcas que vende Trek (solo viñetas). Revisarlo con Edgar.
 - **B33**: packs (delantera + trasera) fuera por ahora; decidir si se enseñan.
 - **B31**: bicis que se customizan (Avenger, Elves, Winspace): aviso en el peso (hecho en bicis).
-- Clics a tienda por `/ir` y FAQs en la ficha de accesorio.
+- ~~Clics a tienda por `/ir` y FAQs en la ficha de accesorio~~: hechos (8-12-2026, ver abajo).
+
+## Ficha y listados (Iván, 8-12-2026)
+
+- **Ficha** `/accesorio/<slug>` para todo lo que no es bici (luces delanteras, traseras y con radar, ciclocomputadores y relojes),
+  con el diseño de la de Edgar. Código en `src/lib/productos/`: `familias.ts` (familias, nombres y rutas: si llega una familia nueva,
+  va ahí y en `familiaDe`), `load.ts` (`getProductos`, `getFichaProducto`), `precio.ts` (los tres casos de precio, el ⓘ y la tienda
+  de salida), `specs.ts` (filas por familia según LUCES_FRONT y RELOJES_FRONT), `relacionados.ts` (tamaños de esfera, otros de la
+  marca y alternativas a ±30 %) y `seo.ts` (título, Product, preguntas). Tests: `src/lib/__tests__/productos.test.ts`.
+- **Listados** `/accesorios`, `/accesorios/luces`, `/accesorios/luces/{delanteras,traseras,con-radar}`, `/accesorios/electronica`,
+  `/accesorios/ciclocomputadores`, `/accesorios/relojes-gps`: destino de las migas. Sin productos publicados no se indexan.
+- **Salida** por `/ir/<slug>` como las bicis (clic apuntado, afiliado solo para personas). Solo PVP sin tienda: a la web de la marca.
+- **Precios con céntimos** (`eurExacto`): «99,95 €», nunca «100 €».
+- **`data_notes` no se enseña** (lleva notas internas de captura, p. ej. lo de las condiciones de Garmin). Lo que haya que avisar
+  en la ficha va como clave propia (`alimentacion`, `availability_note`, `precio_nota_i`…) y sale en «Antes de comprar» o en el ⓘ.
+- `noindex` mientras `is_published = false`; al publicar, la ficha entra sola en el sitemap y se indexa.
 
 ## Ver en local lo no publicado
 
