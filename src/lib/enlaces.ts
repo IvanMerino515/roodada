@@ -3,7 +3,18 @@
 export type Enlace = { href: string; titulo: string; texto?: string };
 
 /** Lo de esta semana (las publicaciones recientes). Puede quedar vacío. */
-export const DESTACADOS: Enlace[] = [];
+export const DESTACADOS: Enlace[] = [
+  {
+    href: "/cuaderno/olano-mundial-rueda-pinchada",
+    titulo: "El Mundial que Olano ganó con una rueda pinchada",
+    texto: "Cuaderno de ruta · Duitama 1995, con el vídeo del final",
+  },
+  {
+    href: "/cuaderno/shimano-105-ultegra-dura-ace",
+    titulo: "Shimano 105, Ultegra o Dura-Ace: ¿qué cambia?",
+    texto: "Cuaderno de ruta · Qué cambia y cuánto cuestan las bicis que los llevan",
+  },
+];
 
 /** Siempre */
 export const FIJOS: Enlace[] = [
