@@ -44,6 +44,38 @@ export type Post = {
 
 export const POSTS: Post[] = [
   {
+    categoria: "datos",
+    slug: "black-friday-bicis-2026",
+    titulo: "Black Friday en bicis: cuánto bajaron de verdad los precios",
+    tituloSeo: "Black Friday 2026 en bicis: cuánto bajaron de verdad los precios",
+    descripcion:
+      "Seguimos el precio de 4.080 bicis: en el Black Friday bajaron 238, un 19,5 % de media, sobre todo de montaña y de cinco marcas. Y ninguna subió antes para bajar después.",
+    rotulo: "Black Friday 2026",
+    tema: "Precios",
+    publicada: "2026-12-08",
+    actualizada: "2026-12-08",
+    datosDe: "2026-12-08",
+    minutos: 4,
+    preguntas: [
+      {
+        q: "¿Cuánto bajaron las bicis en el Black Friday de 2026?",
+        a: "De 4.080 bicis con precio antes del 20 de noviembre, en Roodada vimos bajar 238 entre el 20 y el 30. La bajada típica fue del 19,5 %, unos 756 €.",
+      },
+      {
+        q: "¿Qué marcas de bicis hicieron más descuentos en el Black Friday?",
+        a: "Commencal (84 bicis, un 23 % de bajada típica), Radon (35, un 8 %), Specialized (32, un 20 %), Giant (30, un 25 %) y Canyon (20, un 20 %). Entre las cinco suman el 84 % de las bajadas que vimos.",
+      },
+      {
+        q: "¿Las tiendas suben los precios antes del Black Friday?",
+        a: "En nuestros datos, no: ninguna de las 238 bicis rebajadas había subido de precio desde que la seguimos, y ningún precio del Black Friday estaba por encima del primero que vimos. Sí hubo 24 bicis que subieron esos días.",
+      },
+      {
+        q: "¿Siguen rebajadas las bicis después del Black Friday?",
+        a: "La mayoría, sí: a 8 de diciembre, 187 de las 238 seguían con el precio del Black Friday y solo 47 habían vuelto al de antes o más.",
+      },
+    ],
+  },
+  {
     categoria: "historias",
     slug: "olano-mundial-rueda-pinchada",
     titulo: "El Mundial que Olano ganó con una rueda pinchada",
