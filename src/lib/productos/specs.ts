@@ -43,7 +43,7 @@ const GENERAL_LUZ: Fila[] = [
   { label: "Para e-bike", valor: (s) => (s.s_pedelec === true ? "Sí, también S-Pedelec" : sino(s.ebike)) },
   { label: "Montaje", valor: (s) => (s.montaje === "casco" ? "En el casco" : texto(s.mount)) },
   { label: "Sirve delante y detrás", valor: (s) => (s.tambien_trasera === true ? "Sí" : null) },
-  { label: "Peso", valor: (_s, p) => cifra(p.peso, " g") },
+  { label: "Peso", valor: (_s, p) => cifra(p.peso, " g"), info: (s) => texto(s.peso_nota) ?? undefined },
   { label: "Medidas", valor: (s) => (texto(s.dimensions_mm) ? `${texto(s.dimensions_mm)} mm` : null) },
   { label: "Resistencia al agua", valor: (s) => texto(s.water_rating) },
   { label: "Homologada en Alemania (StVZO)", valor: (s) => sino(s.stvzo) },
@@ -54,7 +54,7 @@ const LUZ: Fila[] = [
   {
     label: "Lúmenes máximos",
     valor: (s) => cifra(s.lumens_max, " lm"),
-    info: (s) => (sub(s.lumens_estimado, "nota_i") as string | undefined) ?? undefined,
+    info: (s) => texto(s.lumens_max_nota) ?? (sub(s.lumens_estimado, "nota_i") as string | undefined) ?? undefined,
   },
   { label: "Lúmenes continuos", valor: (s) => cifra(s.lumens_continuous, " lm") },
   {

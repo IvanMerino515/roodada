@@ -101,3 +101,4 @@ Tiendas que lo tienen hoy: exposure, knog, lupine, moon, ravemen, rockbros-es, s
 - `specs.modes_table`: `[{modo, lm (número o texto «5+40»), horas (número), horas_texto («2:30»)}]` → apartado «Modos de luz» en la ficha (`tablaModos` en `src/lib/productos/specs.ts`, se pinta en `src/app/accesorio/[slug]/page.tsx`).
 - `specs.modes_nota`: aclaraciones de la tabla (rangos VLS, modo inteligente, combinaciones de haces) → ⓘ de «Modos» y texto bajo la tabla.
 - `specs.battery_hours_nota` (+ `battery_hours_hasta`): aviso cuando manual y web no cuadran (Coospo TR70) → ⓘ de «Autonomía».
+- `specs.peso_nota` → ⓘ de «Peso» (p. ej. Knog Blinder X: luz + batería) · `specs.lumens_max_nota` → ⓘ de «Lúmenes máximos» (p. ej. Ravemen NT301: 25 fijo / 80 en destello). 9-12-2026.
