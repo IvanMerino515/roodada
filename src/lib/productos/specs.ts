@@ -14,14 +14,6 @@ type Fila = { label: string; valor: (s: S, p: Producto) => string | null; info?:
 export const cifra = (v: unknown, u: string) =>
   typeof v === "number" ? `${v.toLocaleString("es-ES", { useGrouping: "always", maximumFractionDigits: 2 })}${u}` : null;
 
-const ALIMENTACION: Record<string, string> = {
-  bateria: "Batería integrada",
-  dinamo: "Dinamo (buje dinamo de la bici)",
-  "e-bike": "Batería de la e-bike",
-  pilas: "Pilas",
-  externa: "Batería externa",
-};
-
 /** Autonomía de una luz: «Hasta 270 h»; si solo hay la de máxima potencia (Knog Blinder), «X h a máxima potencia» */
 export function autonomiaLuz(v: unknown): string | null {
   if (v && typeof v === "object" && !("max" in v) && typeof (v as S).alta === "number") return `${cifra((v as S).alta, " h")} a máxima potencia`;
@@ -38,8 +30,8 @@ function autonomiaGps(v: unknown): string | null {
 }
 
 const GENERAL_LUZ: Fila[] = [
+  { label: "Tipo de carga", valor: (s) => texto(s.charging) },
   { label: "Tipo", valor: (_s, p) => FAMILIAS[p.familia].singular },
-  { label: "Alimentación", valor: (s) => (typeof s.alimentacion === "string" ? (ALIMENTACION[s.alimentacion] ?? s.alimentacion) : null) },
   { label: "Para e-bike", valor: (s) => (s.s_pedelec === true ? "Sí, también S-Pedelec" : sino(s.ebike)) },
   { label: "Montaje", valor: (s) => (s.montaje === "casco" ? "En el casco" : texto(s.mount)) },
   { label: "Sirve delante y detrás", valor: (s) => (s.tambien_trasera === true ? "Sí" : null) },
@@ -78,7 +70,6 @@ const BATERIA_LUZ: Fila[] = [
     info: (s) => texto(s.battery_hours_nota) ?? (sub(s.battery_hours, "max") !== undefined ? "Es la mayor cifra oficial: casi siempre en destello o en el modo más bajo." : undefined),
   },
   { label: "Batería", valor: (s) => cifra(s.battery_mah, " mAh") },
-  { label: "Carga", valor: (s) => texto(s.charging) },
   { label: "Tiempo de carga", valor: (s) => texto(s.charge_time_text) },
 ];
 
