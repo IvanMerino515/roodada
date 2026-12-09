@@ -237,7 +237,8 @@ export function tablaModos(p: Producto): FilaModo[] {
   if (!Array.isArray(t)) return [];
   return t.map((f: S) => ({
     modo: String(f.modo ?? ""),
-    lm: typeof f.lm === "number" ? cifra(f.lm, " lm")! : typeof f.lm === "string" ? `${f.lm} lm` : "—",
+    // Busch & Müller da lux en vez de lúmenes (StVZO): se muestra la unidad que publica la marca
+    lm: typeof f.lm === "number" ? cifra(f.lm, " lm")! : typeof f.lm === "string" ? `${f.lm} lm` : typeof f.lux === "number" ? cifra(f.lux, " lux")! : "—",
     horas: typeof f.horas_texto === "string" ? (/^\d+:\d{2}$/.test(f.horas_texto) ? `${f.horas_texto} h` : f.horas_texto) : typeof f.horas === "number" ? cifra(f.horas, " h")! : "—",
   }));
 }

@@ -195,7 +195,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
                 <thead>
                   <tr className="text-left">
                     <th scope="col" className="eyebrow px-2 py-1">Modo</th>
-                    <th scope="col" className="eyebrow px-2 py-1">Lúmenes</th>
+                    <th scope="col" className="eyebrow px-2 py-1">Luz</th>
                     <th scope="col" className="eyebrow px-2 py-1">Autonomía</th>
                   </tr>
                 </thead>
