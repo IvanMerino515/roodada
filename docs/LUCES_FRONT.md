@@ -96,3 +96,8 @@ Tiendas que lo tienen hoy: exposure, knog, lupine, moon, ravemen, rockbros-es, s
 - **B33:** packs delantera + trasera (hoy fuera).
 - **B35:** luces con pocos datos (Lupine SL Nano/SL F/SL X/Piko/Blika sin lúmenes; StVZO y e-bike de Lezyne; las marcas que vende Trek, que solo
   traen viñetas). Revisarlo con Edgar cuando el front esté montado.
+
+## Tabla de modos y notas (9-12-2026)
+- `specs.modes_table`: `[{modo, lm (número o texto «5+40»), horas (número), horas_texto («2:30»)}]` → apartado «Modos de luz» en la ficha (`tablaModos` en `src/lib/productos/specs.ts`, se pinta en `src/app/accesorio/[slug]/page.tsx`).
+- `specs.modes_nota`: aclaraciones de la tabla (rangos VLS, modo inteligente, combinaciones de haces) → ⓘ de «Modos» y texto bajo la tabla.
+- `specs.battery_hours_nota` (+ `battery_hours_hasta`): aviso cuando manual y web no cuadran (Coospo TR70) → ⓘ de «Autonomía».

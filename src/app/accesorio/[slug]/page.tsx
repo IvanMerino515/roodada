@@ -13,7 +13,7 @@ import { FAMILIAS, migas } from "@/lib/productos/familias";
 import { getFichaProducto, getProductos } from "@/lib/productos/load";
 import { avisosPrecio, disponible, precioTexto, textoSalida } from "@/lib/productos/precio";
 import { descripcionProducto, faqJsonLd, nombreProducto, preguntasProducto, productoJsonLd, tituloProducto } from "@/lib/productos/seo";
-import { apartados, avisos, versiones, vistazo } from "@/lib/productos/specs";
+import { apartados, avisos, tablaModos, versiones, vistazo } from "@/lib/productos/specs";
 import { breadcrumbJsonLd } from "@/lib/seo";
 
 // Todas las páginas se generan con sus slugs (generateStaticParams) y salen de caché: esperar a `params` fuera de
@@ -59,6 +59,8 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
   const ayuda = avisosPrecio(p);
   const antes = avisos(p);
   const otras = versiones(p);
+  const modos = tablaModos(p);
+  const notaModos = typeof p.specs.modes_nota === "string" ? p.specs.modes_nota : null;
   const salida = textoSalida(p);
   const peculiaridad = typeof p.specs.peculiaridad_i === "string" ? p.specs.peculiaridad_i : null;
   const preguntas = preguntasProducto(p, { comprobado: f.comprobado, hermanos: f.hermanos });
@@ -185,6 +187,32 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
             </dl>
           </div>
         ))}
+        {modos.length > 0 && (
+          <div>
+            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Modos de luz</p>
+            <div className="overflow-x-auto border-t border-border">
+              <table className="w-full text-small num">
+                <thead>
+                  <tr className="text-left">
+                    <th scope="col" className="eyebrow px-2 py-1">Modo</th>
+                    <th scope="col" className="eyebrow px-2 py-1">Lúmenes</th>
+                    <th scope="col" className="eyebrow px-2 py-1">Autonomía</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {modos.map((m, i) => (
+                    <tr key={`${m.modo}-${i}`} className="border-t border-border">
+                      <th scope="row" className="font-normal text-left px-2 py-1">{m.modo}</th>
+                      <td className="px-2 py-1">{m.lm}</td>
+                      <td className="px-2 py-1">{m.horas}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {notaModos && <p className="text-small px-2 py-1.5 border-t border-border">{notaModos}</p>}
+          </div>
+        )}
         {otras.length > 1 && (
           <div>
             <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones en la web de {p.marca}</p>

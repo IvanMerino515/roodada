@@ -66,7 +66,7 @@ const LUZ: Fila[] = [
   { label: "Luz de freno", valor: (s) => sino(s.brake_light) },
   { label: "Encendido automático", valor: (s) => sino(s.auto_light) },
   { label: "Intermitentes", valor: (s) => (s.indicator === true ? "Sí" : null) },
-  { label: "Modos", valor: (s) => lista(s.modes) ?? texto(s.modes_text) },
+  { label: "Modos", valor: (s) => lista(s.modes) ?? texto(s.modes_text), info: (s) => texto(s.modes_nota) ?? undefined },
   { label: "Cámara", valor: (s) => (s.camera === true ? "Sí" : null) },
 ];
 
@@ -74,7 +74,8 @@ const BATERIA_LUZ: Fila[] = [
   {
     label: "Autonomía",
     valor: (s) => autonomiaLuz(s.battery_hours),
-    info: (s) => (sub(s.battery_hours, "max") !== undefined ? "Es la mayor cifra oficial: casi siempre en destello o en el modo más bajo." : undefined),
+    // battery_hours_nota: aviso de la recaptura cuando manual y web no cuadran (Coospo TR70: manual 40 h, web 50 h)
+    info: (s) => texto(s.battery_hours_nota) ?? (sub(s.battery_hours, "max") !== undefined ? "Es la mayor cifra oficial: casi siempre en destello o en el modo más bajo." : undefined),
   },
   { label: "Batería", valor: (s) => cifra(s.battery_mah, " mAh") },
   { label: "Carga", valor: (s) => texto(s.charging) },
@@ -228,3 +229,15 @@ export function avisos(p: Producto): string[] {
 
 /** Otras versiones de la ficha oficial, con su precio («Titanio con correa de cuero: 1.299,99 €») */
 export const versiones = (p: Producto): string[] => (Array.isArray(p.specs.opciones) ? p.specs.opciones.map(String) : []);
+
+/** Tabla de modos de una luz (recaptura 9-12-2026, specs.modes_table): modo · lúmenes · autonomía, tal cual la publica la marca */
+export type FilaModo = { modo: string; lm: string; horas: string };
+export function tablaModos(p: Producto): FilaModo[] {
+  const t = p.specs.modes_table;
+  if (!Array.isArray(t)) return [];
+  return t.map((f: S) => ({
+    modo: String(f.modo ?? ""),
+    lm: typeof f.lm === "number" ? cifra(f.lm, " lm")! : typeof f.lm === "string" ? `${f.lm} lm` : "—",
+    horas: typeof f.horas_texto === "string" ? (/^\d+:\d{2}$/.test(f.horas_texto) ? `${f.horas_texto} h` : f.horas_texto) : typeof f.horas === "number" ? cifra(f.horas, " h")! : "—",
+  }));
+}
