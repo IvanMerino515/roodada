@@ -42,6 +42,10 @@ export type Producto = {
   /** Talla de variant_sizes: «47 mm», «S/M» (relojes) */
   talla: string | null;
   publicado: boolean;
+  /** models.description_es: descripción en español, lo que diga el fabricante (CONTRATO_CAMPOS.md). null = aún no hay */
+  descripcion: string | null;
+  /** specs.destacados: lista corta de rasgos, en español */
+  destacados: string[];
   specs: Record<string, unknown>;
 };
 

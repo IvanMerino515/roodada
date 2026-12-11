@@ -1,5 +1,7 @@
 # Luces delanteras y traseras en el front (para Iván y su Claude)
 
+> **11-12-2026:** la ficha sigue `docs/accesorios/CONTRATO_CAMPOS.md` (proyecto de datos): una fila sin dato no sale (nada de «No publicado» en la ficha individual), sin contador de campos ni pie, StVZO no se muestra, IP como «IPxx · Protección nivel», ⓘ de lúmenes por tramos. Si algo de abajo dice lo contrario, está superado.
+
 Todo lo que el front necesita para enseñar luces: qué hay, qué significa cada dato y qué avisos lleva. El precio (los tres casos,
 convertido, `precio_nota_i`, envío) está en `ACCESORIOS_FRONT.md` y vale igual para las luces. Datos: proyecto `proyecto_comparador_ciclismo`
 (`CONTINUAR.md`). Actualizado: 7 dic 2026. **Nada publicado** (`is_published=false`); en local, `ACCESORIOS_SIN_PUBLICAR=1`.

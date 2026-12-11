@@ -8,7 +8,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { PriceChecked } from "@/components/PriceChecked";
 import { SpecRow } from "@/components/SpecTable";
 import { fotoProducto, TarjetaProducto } from "@/components/TarjetaProducto";
-import { cuenta, valor } from "@/lib/accesorios/ficha";
+import { valor } from "@/lib/accesorios/ficha";
 import { FAMILIAS, migas } from "@/lib/productos/familias";
 import { getFichaProducto, getProductos } from "@/lib/productos/load";
 import { avisosPrecio, disponible, precioTexto, textoSalida } from "@/lib/productos/precio";
@@ -19,6 +19,9 @@ import { breadcrumbJsonLd } from "@/lib/seo";
 // Todas las páginas se generan con sus slugs (generateStaticParams) y salen de caché: esperar a `params` fuera de
 // <Suspense> no retrasa nada, así que la ruta puede bloquear (como el Cuaderno)
 export const instant = false;
+
+/** ⓘ de la «Descripción» de las luces (Edgar, 11-12-2026): de dónde salen el texto y las viñetas */
+const ORIGEN_DESCRIPCION = "Datos sacados del fabricante o de la información proporcionada por el fabricante.";
 
 // Con cacheComponents la ruta necesita sus slugs al compilar; sin productos publicados, uno de relleno (sale «no encontrado»)
 export async function generateStaticParams() {
@@ -54,13 +57,13 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
   const nombre = nombreProducto(p);
   const fotos = f.fotos.map((x) => ({ ...x, url: fotoProducto(x.url) })).filter((x, i, xs) => xs.findIndex((y) => y.url === x.url) === i);
   const grupos = apartados(p);
-  const n = cuenta(grupos);
   const chips = vistazo(p);
   const ayuda = avisosPrecio(p);
   const antes = avisos(p);
   const otras = versiones(p);
   const modos = tablaModos(p);
   const notaModos = typeof p.specs.modes_nota === "string" ? p.specs.modes_nota : null;
+  const esLuz = p.familia.startsWith("luz-");
   const salida = textoSalida(p);
   const peculiaridad = typeof p.specs.peculiaridad_i === "string" ? p.specs.peculiaridad_i : null;
   const preguntas = preguntasProducto(p, { comprobado: f.comprobado, hermanos: f.hermanos });
@@ -148,6 +151,22 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
                 </ul>
               </SpecRow>
             )}
+            {(p.descripcion || p.destacados.length > 0) && (
+              <SpecRow label="Descripción">
+                {p.descripcion && (
+                  <div className="mb-1">
+                    {esLuz ? <InfoTip label="De dónde salen estos datos" text={ORIGEN_DESCRIPCION}>{p.descripcion}</InfoTip> : p.descripcion}
+                  </div>
+                )}
+                {p.destacados.length > 0 && (
+                  <ul className="m-0 pl-3 grid gap-0.5 text-small list-disc">
+                    {p.destacados.map((d, i) => (
+                      <li key={d}>{esLuz && !p.descripcion && i === 0 ? <InfoTip label="De dónde salen estos datos" text={ORIGEN_DESCRIPCION}>{d}</InfoTip> : d}</li>
+                    ))}
+                  </ul>
+                )}
+              </SpecRow>
+            )}
             {p.colores.length > 0 && <SpecRow label="Colores">{p.colores.join(", ")}</SpecRow>}
             {salida && (
               <div className="border-t border-border px-2 py-2 grid gap-1">
@@ -173,7 +192,6 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
       <section className="border border-border bg-white" aria-labelledby="especificaciones">
         <header className="flex flex-wrap items-baseline justify-between gap-2 px-2 py-2 border-b border-border">
           <h2 id="especificaciones" className="font-display text-h3 uppercase">Especificaciones</h2>
-          <span className="eyebrow num">{n.campos} campos · {n.publicados} publicados</span>
         </header>
         {grupos.map((g) => (
           <div key={g.titulo}>
@@ -189,7 +207,9 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
         ))}
         {modos.length > 0 && (
           <div>
-            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Modos de luz</p>
+            <div className="eyebrow bg-surface px-2 py-1 border-t border-border">
+              {notaModos ? <InfoTip label="Sobre los modos de luz" text={notaModos}>Modos de luz</InfoTip> : "Modos de luz"}
+            </div>
             <div className="overflow-x-auto border-t border-border">
               <table className="w-full text-small num">
                 <thead>
@@ -210,7 +230,6 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
                 </tbody>
               </table>
             </div>
-            {notaModos && <p className="text-small px-2 py-1.5 border-t border-border">{notaModos}</p>}
           </div>
         )}
         {otras.length > 1 && (
@@ -221,9 +240,6 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
             </ul>
           </div>
         )}
-        <p className="text-small px-2 py-1.5 border-t border-border">
-          Datos de la ficha oficial de {p.marca}. «No publicado»: la marca no da ese dato, y nosotros no lo inventamos.
-        </p>
       </section>
 
       {f.deLaMarca.length > 0 && (

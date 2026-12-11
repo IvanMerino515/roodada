@@ -5,6 +5,7 @@
 import { apartados as apartadosAcc, AVISO_COMPAT, horas, lista, sino, sub, texto, vistazo as vistazoAcc, type Apartado } from "../accesorios/ficha";
 import type { Accesorio } from "../accesorios/tipos";
 import { FAMILIAS } from "./familias";
+import { explicacionIP, valorIP } from "./ip";
 import type { Producto } from "./tipos";
 
 type S = Record<string, unknown>;
@@ -32,34 +33,70 @@ function autonomiaGps(v: unknown): string | null {
 const GENERAL_LUZ: Fila[] = [
   { label: "Tipo de carga", valor: (s) => texto(s.charging) },
   { label: "Tipo", valor: (_s, p) => FAMILIAS[p.familia].singular },
-  { label: "Para e-bike", valor: (s) => (s.s_pedelec === true ? "Sí, también S-Pedelec" : sino(s.ebike)) },
-  { label: "Montaje", valor: (s) => (s.montaje === "casco" ? "En el casco" : texto(s.mount)) },
-  { label: "Sirve delante y detrás", valor: (s) => (s.tambien_trasera === true ? "Sí" : null) },
+  { label: "Montaje", valor: (s) => (s.montaje === "casco" ? "En el casco" : texto(s.mount)), info: (s) => texto(s.mount_nota) ?? undefined },
   { label: "Peso", valor: (_s, p) => cifra(p.peso, " g"), info: (s) => texto(s.peso_nota) ?? undefined },
   { label: "Medidas", valor: (s) => (texto(s.dimensions_mm) ? `${texto(s.dimensions_mm)} mm` : null) },
-  { label: "Resistencia al agua", valor: (s) => texto(s.water_rating) },
-  { label: "Homologada en Alemania (StVZO)", valor: (s) => sino(s.stvzo) },
-  { label: "Unidades", valor: (s) => (typeof s.unidades === "number" && s.unidades > 1 ? `${s.unidades} unidades por este precio` : null) },
+  {
+    label: "Resistencia al agua",
+    valor: (s) => { const t = texto(s.water_rating); return t ? valorIP(t) : null; },
+    // water_rating_nota: aviso cuando la web y la guía no dicen lo mismo (See.Sense AGILE: guía IPX6, web IP67)
+    info: (s) => [explicacionIP(s.water_rating), texto(s.water_rating_nota)].filter((x): x is string => !!x).join(" ") || undefined,
+  },
 ];
 
+/** specs.position: «delantera», «trasera» o «combo» */
+const posicion = (s: S) => (typeof s.position === "string" ? s.position : null);
+
+/**
+ * Tramos de lúmenes (CONTRATO_CAMPOS.md, 9-12-2026): texto del ⓘ de «Lúmenes máximos» según la cifra publicada (que puede ser
+ * en destello) y la posición. Los límites caen en el tramo de abajo (400 = «100–400»). Sin tramo para «combo».
+ */
+export function tramoLumenes(lm: unknown, pos: string | null): string | undefined {
+  if (typeof lm !== "number") return undefined;
+  if (pos === "delantera") {
+    if (lm < 100) return "Para que te vean; no alumbra el camino.";
+    if (lm <= 400) return "Para ciudad y carriles con alumbrado.";
+    if (lm <= 800) return "Carretera sin alumbrado y pistas fáciles a ritmo medio.";
+    if (lm <= 1500) return "Caminos oscuros y MTB nocturno a buen ritmo. En destello también te hace visible de día.";
+    return "MTB técnico y bajadas rápidas en oscuridad total; en ciudad sobra.";
+  }
+  if (pos === "trasera") {
+    if (lm < 30) return "Señal básica de posición de noche, a distancia corta.";
+    if (lm <= 80) return "Buena visibilidad nocturna.";
+    if (lm <= 150) return "Visible de noche desde lejos y, en destello, también de día.";
+    return "Máxima visibilidad: de día y con lluvia o niebla.";
+  }
+  return undefined;
+}
+
+// Orden del contrato. Las filas sin dato no salen (apartados()); «Luz de freno» no sale en delanteras ni «Alcance del haz» en traseras.
 const LUZ: Fila[] = [
   {
     label: "Lúmenes máximos",
     valor: (s) => cifra(s.lumens_max, " lm"),
-    info: (s) => texto(s.lumens_max_nota) ?? (sub(s.lumens_estimado, "nota_i") as string | undefined) ?? undefined,
-  },
-  { label: "Lúmenes continuos", valor: (s) => cifra(s.lumens_continuous, " lm") },
-  {
-    label: "Lux (StVZO)",
-    valor: (s) => [cifra(s.lux_low_beam, " lux"), cifra(s.lux_high_beam, " lux en largas")].filter(Boolean).join(" · ") || null,
+    info: (s) => {
+      const t = [texto(s.lumens_max_nota) ?? (sub(s.lumens_estimado, "nota_i") as string | undefined), tramoLumenes(s.lumens_max, posicion(s))].filter((x): x is string => !!x);
+      return t.length ? t.join(" ") : undefined;
+    },
   },
   { label: "Alcance del haz", valor: (s) => cifra(s.beam_range_m, " m") },
-  { label: "Se ve de día a", valor: (s) => cifra(s.daylight_visible_km, " km") },
   { label: "Luz de freno", valor: (s) => sino(s.brake_light) },
+  { label: "Modos", valor: (s) => lista(s.modes) ?? texto(s.modes_text), info: (s) => texto(s.modes_nota) ?? undefined },
+  // Opcionales: solo si hay dato
+  { label: "Lúmenes continuos", valor: (s) => cifra(s.lumens_continuous, " lm") },
+  {
+    label: "Lux",
+    valor: (s) => [cifra(s.lux_low_beam, " lux"), cifra(s.lux_high_beam, " lux en largas")].filter(Boolean).join(" · ") || null,
+  },
+  { label: "Se ve de día a", valor: (s) => cifra(s.daylight_visible_km, " km") },
+  { label: "Ángulo de visión", valor: (s) => cifra(s.viewing_angle_deg, "°") },
   { label: "Encendido automático", valor: (s) => sino(s.auto_light) },
   { label: "Intermitentes", valor: (s) => (s.indicator === true ? "Sí" : null) },
-  { label: "Modos", valor: (s) => lista(s.modes) ?? texto(s.modes_text), info: (s) => texto(s.modes_nota) ?? undefined },
+  { label: "Para e-bike", valor: (s) => (s.s_pedelec === true ? "Sí, también S-Pedelec" : sino(s.ebike)) },
+  { label: "Sirve delante y detrás", valor: (s) => (s.tambien_trasera === true ? "Sí" : null) },
+  { label: "Unidades", valor: (s) => (typeof s.unidades === "number" && s.unidades > 1 ? `${s.unidades} unidades por este precio` : null) },
   { label: "Cámara", valor: (s) => (s.camera === true ? "Sí" : null) },
+  { label: "Resolución de la cámara", valor: (s) => texto(s.camera_resolution) },
 ];
 
 const BATERIA_LUZ: Fila[] = [
@@ -73,12 +110,18 @@ const BATERIA_LUZ: Fila[] = [
   { label: "Tiempo de carga", valor: (s) => texto(s.charge_time_text) },
 ];
 
+/** ⓘ de «Conectividad»: qué es ANT+ (Edgar, 11-12-2026) */
+const explicaConectividad = (v: unknown): string | undefined =>
+  /ant\+/i.test(lista(v) ?? "")
+    ? "ANT+ es un protocolo inalámbrico de bajo consumo que usan ciclocomputadores, relojes y sensores deportivos para hablar entre sí (por ejemplo, para mostrar en tu ciclocomputador el aviso del radar). Si tu dispositivo no lo tiene, suele servir Bluetooth."
+    : undefined;
+
 const RADAR: Fila[] = [
   { label: "Detecta coches a", valor: (s) => cifra(s.radar_range_m, " m") },
   { label: "Avisa en", valor: (s) => lista(s.alerts_on), info: () => AVISO_COMPAT },
   { label: "Vehículos a la vez", valor: (s) => cifra(s.radar_targets_max, "") },
   { label: "Solo radar (sin luz)", valor: (s) => sino(s.radar_only_mode) },
-  { label: "Conectividad", valor: (s) => lista(s.connectivity) },
+  { label: "Conectividad", valor: (s) => lista(s.connectivity), info: (s) => explicaConectividad(s.connectivity) },
 ];
 
 const RELOJ: { titulo: string; filas: Fila[] }[] = [
@@ -158,9 +201,11 @@ const aplicar = (grupos: { titulo: string; filas: Fila[] }[], p: Producto): Apar
     filas: g.filas.map((f) => ({ label: f.label, valor: f.valor(p.specs, p), info: f.info?.(p.specs) })),
   }));
 
-/** Apartados de la ficha técnica. Las filas que solo tienen sentido si son «sí» (intermitentes, cámara…) no salen vacías. */
+/**
+ * Apartados de la ficha técnica (CONTRATO_CAMPOS.md): una fila sin dato no sale (nada de «No publicado» en la ficha individual;
+ * eso será del comparador). Luz de freno solo en luces que no son delanteras y alcance del haz solo en las que no son traseras.
+ */
 export function apartados(p: Producto): Apartado[] {
-  if (p.familia === "ciclocomputador") return apartadosAcc(comoAccesorio(p), p.peso);
   const grupos =
     p.familia === "reloj"
       ? RELOJ
@@ -170,9 +215,11 @@ export function apartados(p: Producto): Apartado[] {
           { titulo: "Luz", filas: LUZ },
           { titulo: "Batería", filas: BATERIA_LUZ },
         ];
-  const OPCIONALES = new Set(["Sirve delante y detrás", "Unidades", "Intermitentes", "Cámara", "Talla de la correa", "Bisel", "Carga solar", "Lux (StVZO)"]);
-  return aplicar(grupos, p)
-    .map((g) => ({ ...g, filas: g.filas.filter((f) => f.valor !== null || !OPCIONALES.has(f.label)) }))
+  const pos = posicion(p.specs);
+  const fuera = new Set<string>([...(pos === "delantera" ? ["Luz de freno"] : []), ...(pos === "trasera" ? ["Alcance del haz"] : [])]);
+  const todos = p.familia === "ciclocomputador" ? apartadosAcc(comoAccesorio(p), p.peso) : aplicar(grupos, p);
+  return todos
+    .map((g) => ({ ...g, filas: g.filas.filter((f) => f.valor !== null && !fuera.has(f.label)) }))
     .filter((g) => g.filas.length > 0);
 }
 
@@ -197,9 +244,9 @@ export function vistazo(p: Producto): string[] {
     // Solo la cifra simple: con varios modos («Peloton: 5 h · Diurno: 6 h») no cabe en una línea
     auto?.startsWith("Hasta") ? auto.replace("Hasta", "hasta") : null,
     texto(s.water_rating),
-    s.montaje === "casco" ? "para casco" : null,
-    s.stvzo === true ? "StVZO" : null,
     cifra(p.peso, " g"),
+    texto(s.charging),
+    s.montaje === "casco" ? "para casco" : null,
   ].filter((x): x is string => !!x).slice(0, 5);
 }
 

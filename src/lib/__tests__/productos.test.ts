@@ -16,7 +16,7 @@ const producto = (p: Partial<Producto>): Producto => ({
   id: 1, slug: "knog-blinder", nombre: "Blinder", modelo: "Blinder", modeloId: 1, marca: "Knog", marcaSlug: "knog",
   familia: "luz-trasera", tipo: null, precio: 4995, origen: "tienda", convertido: null, enStock: true,
   salida: { ofertaId: 1, tienda: "Knog (tienda oficial)", url: "https://tienda.example/x", afiliado: null, envio: null },
-  foto: null, peso: 40, colores: [], talla: null, publicado: true, specs: {}, ...p,
+  foto: null, peso: 40, colores: [], talla: null, publicado: true, descripcion: null, destacados: [], specs: {}, ...p,
 });
 
 describe("familias", () => {
