@@ -8,7 +8,7 @@ import { TIER_LABELS } from "./recommender/tiers";
  * Marcas cuyas bicis se customizan al comprarlas (su web deja elegir grupo, ruedas, cockpit…): el peso puede variar mucho.
  * Edgar, 3-12-2026: aviso DENTRO del ⓘ del peso, detrás del de oficial/estimado (si hay peso oficial, se enseña el oficial).
  */
-const PESO_CUSTOMIZABLE = new Set(["avenger", "elves", "winspace"]);
+const PESO_CUSTOMIZABLE = new Set(["avenger", "elves", "winspace", "cbk"]);
 const AVISO_CUSTOM = "Esta bici suele customizarse al comprarla: el peso puede variar mucho.";
 
 export type SpecRow = {

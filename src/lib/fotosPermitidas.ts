@@ -83,6 +83,7 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0315/2222", // NiteRider
       "/s/files/1/0856/2760", // Exposure
       "/s/files/1/0658/6836", // Moon
+      "/s/files/1/0096/7530/9156", // CBK
     ],
   },
   { host: "cdn.olightstore.es", rutas: ["/image"] }, // Olight España
