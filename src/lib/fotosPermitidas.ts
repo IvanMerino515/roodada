@@ -60,6 +60,7 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0828/8980/2039", // Colnago
       "/s/files/1/0690/0383/7664", // Avenger
       "/s/files/1/0995/9846/7411", // Lazer
+      "/s/files/1/1076/0968/6358", // Bianchi
     ],
   },
   { host: "storage.googleapis.com", rutas: ["/argon18craft"] }, // Argon 18
