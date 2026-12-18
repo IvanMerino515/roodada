@@ -2,6 +2,8 @@
 
 # Roodada
 
+> **Estado del trabajo de front (desde el 18 dic 2026, con Claude Code):** al empezar una sesión de front, lee `~/proyecto_comparador_ciclismo/CONTINUAR_front.md` desde su **sección 11** (al final): reglas de Edgar, tareas, peticiones de otras áreas y el commit pendiente. Escribe ahí los checkpoints y el cierre, no en los otros CONTINUAR. Las reglas generales del proyecto están en `~/proyecto_comparador_ciclismo/CLAUDE.md`. El front de accesorios lo lleva el área de accesorios (`CONTINUAR_accesorios.md`, sección «★ CIERRE 15») hasta que acabe su normalización.
+
 Guía de compra de bicicletas: una guía de preguntas (`/guia`) que recomienda bicis de la base de Supabase, y un comparador (`/comparador`, `/comparativa`). MVP: solo guiamos; las salidas a tienda pasan por `/ir/[slug]` para poder afiliar en fase 2.
 
 - Arquitectura de la información: `docs/architecture/` (exportada de Office). Las rutas reales del MVP y cómo decide el recomendador: `docs/RECOMENDADOR.md`. Si cambias rutas, actualiza también la arquitectura en Office.
