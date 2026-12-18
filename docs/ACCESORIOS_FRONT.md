@@ -57,6 +57,12 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
   va ahí y en `familiaDe`), `load.ts` (`getProductos`, `getFichaProducto`), `precio.ts` (los tres casos de precio, el ⓘ y la tienda
   de salida), `specs.ts` (filas por familia según LUCES_FRONT y RELOJES_FRONT), `relacionados.ts` (tamaños de esfera, otros de la
   marca y alternativas a ±30 %) y `seo.ts` (título, Product, preguntas). Tests: `src/lib/__tests__/productos.test.ts`.
+- **Ficha de ciclocomputadores** (18-12-2026, mockup `mockup_ficha_ciclos_v2.html` aprobado por Edgar el 12-12; tickets T1-T7 y
+  T11-T13 del handoff del 14-12): filas en `src/lib/accesorios/ficha.ts` (`FILAS.gps`). Lee las claves nuevas del schema y, si
+  faltan, las antiguas. Sin dato no hay fila, salvo «Idioma español». En el ⓘ van `specs.notas_campo` y, si no hay nota, la
+  diferencia entre web y ficha técnica (`specs_raw.ficha_v2.discrepancias`; manda la ficha técnica). Magnéticos: aviso en «Antes de
+  comprar» y «Sin GPS (magnético)» en «De un vistazo». Perfil de altura y asistente de subidas son datos distintos: dos filas, cada una
+  con su ⓘ, y el perfil también en «De un vistazo». `trail_junction_alerts` es solo del comparador. **Comparador (T8-T10): pendiente.**
 - **Listados** `/accesorios`, `/accesorios/luces`, `/accesorios/luces/{delanteras,traseras,con-radar}`, `/accesorios/electronica`,
   `/accesorios/ciclocomputadores`, `/accesorios/relojes-gps`: destino de las migas. Sin productos publicados no se indexan.
 - **Salida** por `/ir/<slug>` como las bicis (clic apuntado, afiliado solo para personas). Solo PVP sin tienda: a la web de la marca.

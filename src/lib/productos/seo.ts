@@ -91,9 +91,9 @@ export function preguntasProducto(p: Producto, extra: { comprobado: string | nul
     if (s.stvzo === true) out.push({ q: `¿La ${n} está homologada?`, a: "Sí, cumple la norma alemana StVZO, que regula el haz para no deslumbrar." });
   }
   if (p.familia === "ciclocomputador") {
-    if (typeof s.maps === "boolean") out.push({ q: `¿El ${n} tiene mapas?`, a: s.maps ? "Sí, enseña mapas en la pantalla." : "No: puede seguir rutas, pero sin mapa en la pantalla." });
-    const h = (s.battery as { hours?: { max?: number } } | undefined)?.hours?.max;
-    if (typeof h === "number") out.push({ q: `¿Cuánto dura la batería del ${n}?`, a: `Hasta ${h} horas según ${p.marca}, normalmente con el modo de ahorro.` });
+    if (typeof s.maps === "boolean") out.push({ q: `¿El ${n} tiene mapas?`, a: s.maps ? "Sí, enseña mapas en la pantalla." : s.has_gps === false ? "No: no tiene GPS ni navegación." : s.turn_by_turn !== true ? "No, según la ficha oficial." : "No: puede seguir rutas, pero sin mapa en la pantalla." });
+    const h = ((s.battery_hours ?? (s.battery as { hours?: unknown } | undefined)?.hours) as { max?: number } | undefined)?.max;
+    if (typeof h === "number") out.push({ q: `¿Cuánto dura la batería del ${n}?`, a: `Hasta ${h} horas según ${p.marca}.` });
     if (typeof s.controls_radar === "boolean") out.push({ q: `¿El ${n} es compatible con radar?`, a: s.controls_radar ? "Sí, enseña los avisos de un radar trasero." : "No, según la ficha oficial." });
   }
   if (p.familia === "reloj") {

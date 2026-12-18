@@ -16,7 +16,7 @@ const producto = (p: Partial<Producto>): Producto => ({
   id: 1, slug: "knog-blinder", nombre: "Blinder", modelo: "Blinder", modeloId: 1, marca: "Knog", marcaSlug: "knog",
   familia: "luz-trasera", tipo: null, precio: 4995, origen: "tienda", convertido: null, enStock: true,
   salida: { ofertaId: 1, tienda: "Knog (tienda oficial)", url: "https://tienda.example/x", afiliado: null, envio: null },
-  foto: null, peso: 40, colores: [], talla: null, publicado: true, descripcion: null, destacados: [], specs: {}, ...p,
+  foto: null, peso: 40, colores: [], talla: null, publicado: true, descripcion: null, destacados: [], specs: {}, discrepancias: [], ...p,
 });
 
 describe("familias", () => {
@@ -128,6 +128,64 @@ describe("datos de la ficha", () => {
       "65 lm",
       "hasta 16 h",
     ]);
+  });
+});
+
+describe("ficha de ciclocomputador (tickets T1-T13)", () => {
+  const gps = (specs: Record<string, unknown>, p: Partial<Producto> = {}) => producto({ familia: "ciclocomputador", tipo: "gps", specs, ...p });
+  const fila = (p: Producto, label: string) => apartados(p).flatMap((g) => g.filas).find((f) => f.label.startsWith(label));
+
+  it("sin dato no hay fila, salvo el idioma; un «false» sale como «No»", () => {
+    const p = gps({ has_gps: false, maps: false }, { peso: null });
+    expect(apartados(p).flatMap((g) => g.filas).map((f) => [f.label, f.valor])).toEqual([
+      ["Tipo", "Ciclocomputador sin GPS"],
+      ["Mapas", "No"],
+      ["Idioma español", "No especificado por el fabricante"],
+    ]);
+    expect(fila(p, "Idioma")?.info).toBeTruthy();
+  });
+  it("lee las claves nuevas y, si faltan, las antiguas", () => {
+    const nuevo = gps({ screen_type: "monocromo", screen_size_in: 2.4, battery_hours: { min: 9, max: 20 }, charging: "usb-c", screen: { color: true, size_in: 9 }, battery: { hours: { max: 99 } } });
+    expect([fila(nuevo, "Color")?.valor, fila(nuevo, "Tamaño")?.valor, fila(nuevo, "Autonomía")?.valor, fila(nuevo, "Carga")?.valor]).toEqual(["Monocromo", "2,4″", "De 9 a 20 h", "USB-C"]);
+    const viejo = gps({ screen: { color: true, size_in: 3.5 }, battery: { hours: { max: 35 }, charging: "usb-c" } });
+    expect([fila(viejo, "Color")?.valor, fila(viejo, "Tamaño")?.valor, fila(viejo, "Autonomía")?.valor, fila(viejo, "Carga")?.valor]).toEqual(["Color", "3,5″", "Hasta 35 h", "USB-C"]);
+  });
+  it("nota y discrepancia van al ⓘ; la nota manda y «no indica» no es discrepancia", () => {
+    const d = { campo: "water_rating", web: "IP67", tecnica: "IPX7" };
+    expect(fila(gps({ water_rating: "IPX7" }, { discrepancias: [d] }), "Resistencia")?.info).toContain("El dato de la web oficial es IP67, sin embargo en su ficha técnica especifica IPX7.");
+    const conNota = gps({ language_es: true, notas_campo: { language_es: "Puede requerir actualizar el sistema." } }, { discrepancias: [{ campo: "language_es", web: "a", tecnica: "b" }] });
+    expect(fila(conNota, "Idioma")).toMatchObject({ valor: "Sí", info: "Puede requerir actualizar el sistema." });
+    expect(fila(gps({ charging: "usb-c" }, { discrepancias: [{ campo: "charging", web: "(no indica)", tecnica: "USB-C" }] }), "Carga")?.info).toBeUndefined();
+  });
+  it("perfil de altura y asistente de subidas son datos distintos", () => {
+    const soloPerfil = gps({ elevation_graph: true, climb_profile: false });
+    expect([fila(soloPerfil, "Perfil")?.valor, fila(soloPerfil, "Asistente")?.valor]).toEqual(["Sí", "No"]);
+    expect(vistazo(soloPerfil)).toContain("perfil de altura");
+    const soloAsistente = gps({ climb_profile: true, climb_profile_name: "ClimbPro" });
+    expect([fila(soloAsistente, "Perfil"), fila(soloAsistente, "Asistente")?.valor]).toEqual([undefined, "Sí · ClimbPro"]);
+    expect(vistazo(soloAsistente)).not.toContain("perfil de altura");
+  });
+  it("capacidad y carga solar; el idioma no enseña discrepancia", () => {
+    const p = gps({ battery_mah: 1200, battery_solar: true, language_es: true }, { discrepancias: [{ campo: "language_es", web: "sí", tecnica: "no" }] });
+    expect([fila(p, "Capacidad")?.valor, fila(p, "Carga solar")?.valor, fila(p, "Idioma")?.info]).toEqual(["1.200 mAh", "Sí", undefined]);
+  });
+  it("toda fila de Navegación lleva su explicación, distinta si es «Sí» o «No»", () => {
+    const campos = ["multiband", "maps", "turn_by_turn", "rerouting", "on_device_routing", "climb_profile", "elevation_graph", "barometric_altimeter"];
+    const nav = (v: boolean) => apartados(gps({ gnss: ["gps"], ...Object.fromEntries(campos.map((c) => [c, v])) })).find((g) => g.titulo === "Navegación")!.filas;
+    const [si, no] = [nav(true), nav(false)];
+    expect(si).toHaveLength(9);
+    si.forEach((f, i) => {
+      expect(f.info).toBeTruthy();
+      if (f.label !== "Satélites") expect(f.info).not.toBe(no[i].info);
+    });
+    expect(fila(gps({ multiband: false, notas_campo: { multiband: "Nota." } }), "GPS multibanda")?.info).toMatch(/^Usa una sola.* Nota\.$/);
+  });
+  it("magnético: aviso y de un vistazo", () => {
+    const p = gps({ has_gps: false, positioning_type: "magnetico", battery_kind: "pila", battery_model: "CR 2032, 3V", screen_size_in: 2 }, { peso: 62 });
+    expect(avisos(p)).toEqual(["Tecnología magnética: no GPS."]);
+    expect(vistazo(p)).toEqual(["sin GPS (magnético)", "pila CR 2032", "62 g"]);
+    expect(fila(p, "Asistente")).toBeUndefined();
+    expect(fila(gps({ has_gps: false, rerouting: false }), "Recalcula")?.info).toMatch(/^No tiene GPS/);
   });
 });
 

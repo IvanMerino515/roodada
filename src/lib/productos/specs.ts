@@ -217,7 +217,7 @@ export function apartados(p: Producto): Apartado[] {
         ];
   const pos = posicion(p.specs);
   const fuera = new Set<string>([...(pos === "delantera" ? ["Luz de freno"] : []), ...(pos === "trasera" ? ["Alcance del haz"] : [])]);
-  const todos = p.familia === "ciclocomputador" ? apartadosAcc(comoAccesorio(p), p.peso) : aplicar(grupos, p);
+  const todos = p.familia === "ciclocomputador" ? apartadosAcc(comoAccesorio(p), p.peso, p.discrepancias) : aplicar(grupos, p);
   return todos
     .map((g) => ({ ...g, filas: g.filas.filter((f) => f.valor !== null && !fuera.has(f.label)) }))
     .filter((g) => g.filas.length > 0);
@@ -257,6 +257,7 @@ export function vistazo(p: Producto): string[] {
 export function avisos(p: Producto): string[] {
   const s = p.specs;
   const out: string[] = [];
+  if (s.positioning_type === "magnetico") out.push("Tecnología magnética: no GPS.");
   if (s.alimentacion === "dinamo") out.push("Luz de dinamo: funciona solo con un buje dinamo en la bici (no lleva batería).");
   if (s.alimentacion === "pilas") out.push("Funciona con pilas.");
   if (s.alimentacion === "externa" || s.bateria_externa === true) out.push("Se alimenta de una batería externa.");

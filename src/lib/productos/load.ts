@@ -5,18 +5,18 @@ import { supabase } from "../supabase/server";
 import { CATEGORIAS_PRODUCTO, familiaDe } from "./familias";
 import { precioDe, type OfertaBruta } from "./precio";
 import { alternativas, deLaMarca, hermanos } from "./relacionados";
-import type { FichaProducto, Producto } from "./tipos";
+import type { Discrepancia, FichaProducto, Producto } from "./tipos";
 
 // Productos que no son bicis (8-12-2026): luces, ciclocomputadores y relojes. Misma regla que getAccesorios (Edgar): en la
 // web publicada solo los publicados (is_published); en local, con ACCESORIOS_SIN_PUBLICAR=1, también los no publicados.
 const sinPublicar = () => process.env.ACCESORIOS_SIN_PUBLICAR === "1";
 const COLS =
-  "id,slug,name,msrp_cents,weight_g,colors,specs,source_url,is_published,models!inner(id,name,description_es,brands!inner(name,slug),categories!inner(slug))";
+  "id,slug,name,msrp_cents,weight_g,colors,specs,discrepancias:specs_raw->ficha_v2->discrepancias,source_url,is_published,models!inner(id,name,description_es,brands!inner(name,slug),categories!inner(slug))";
 const tandas = <T,>(xs: T[], n = 200): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 type V = {
   id: number; slug: string; name: string; msrp_cents: number | null; weight_g: number | null; colors: string[] | null;
-  specs: Record<string, unknown> | null; source_url: string | null; is_published: boolean;
+  specs: Record<string, unknown> | null; discrepancias: unknown; source_url: string | null; is_published: boolean;
   models: { id: number; name: string; description_es: string | null; brands: { name: string; slug: string }; categories: { slug: string } };
 };
 type O = Omit<OfertaBruta, "tienda" | "envio"> & { variant_id: number; stores: { name: string; shipping_note: string | null } | { name: string; shipping_note: string | null }[] | null };
@@ -83,6 +83,9 @@ export async function getProductos(): Promise<Producto[]> {
       descripcion: v.models.description_es?.trim() || null,
       destacados: Array.isArray(specs.destacados) ? specs.destacados.filter((x): x is string => typeof x === "string" && !!x) : [],
       specs,
+      discrepancias: (Array.isArray(v.discrepancias) ? (v.discrepancias as Discrepancia[]) : [])
+        .filter((d) => d?.campo && d.web && d.tecnica)
+        .map((d) => ({ campo: d.campo, web: String(d.web), tecnica: String(d.tecnica) })),
     });
   }
   return out;

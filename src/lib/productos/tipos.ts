@@ -13,6 +13,9 @@ export type Salida = {
   envio: string | null;
 };
 
+/** Dato que la web oficial y la ficha técnica dan distinto (specs_raw.ficha_v2.discrepancias): manda la ficha técnica */
+export type Discrepancia = { campo: string; web: string; tecnica: string };
+
 export type Producto = {
   id: number;
   slug: string;
@@ -47,6 +50,7 @@ export type Producto = {
   /** specs.destacados: lista corta de rasgos, en español */
   destacados: string[];
   specs: Record<string, unknown>;
+  discrepancias: Discrepancia[];
 };
 
 /** Ficha: el producto y lo que solo hace falta en su página */
