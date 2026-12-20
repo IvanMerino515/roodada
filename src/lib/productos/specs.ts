@@ -2,10 +2,11 @@
 // RELOJES_FRONT.md): solo lo que publica la marca («No publicado» si falta, nunca estimado salvo los lúmenes desde lux, que
 // llevan su ⓘ) y nunca las claves internas (sku de marca, tipo_lezyne, shopify_variant…). Los ciclocomputadores usan las
 // filas de la ficha de Edgar (accesorios/ficha.ts). Funciones puras.
-import { apartados as apartadosAcc, AVISO_COMPAT, horas, lista, sino, sub, texto, vistazo as vistazoAcc, type Apartado } from "../accesorios/ficha";
+import { apartados as apartadosAcc, AVISO_COMPAT, horas, lista, rellenar, sino, sub, texto, vistazo as vistazoAcc, type Apartado } from "../accesorios/ficha";
 import type { Accesorio } from "../accesorios/tipos";
 import { FAMILIAS } from "./familias";
 import { explicacionIP, valorIP } from "./ip";
+import { dias, horasReloj, pantalla, pulgadas, RELOJ } from "./reloj";
 import type { Producto } from "./tipos";
 
 type S = Record<string, unknown>;
@@ -19,15 +20,6 @@ export const cifra = (v: unknown, u: string) =>
 export function autonomiaLuz(v: unknown): string | null {
   if (v && typeof v === "object" && !("max" in v) && typeof (v as S).alta === "number") return `${cifra((v as S).alta, " h")} a máxima potencia`;
   return horas(v);
-}
-
-const MODO: Record<string, string> = { solo_gps: "Solo GPS", alto_rendimiento: "Alto rendimiento", entrenamiento_eficiente: "Entrenamiento eficiente", max: "Máxima" };
-/** Autonomía con GPS de un reloj: «Solo GPS: 47 h · Máxima: 120 h» */
-function autonomiaGps(v: unknown): string | null {
-  if (typeof v === "number") return `Hasta ${cifra(v, " h")}`;
-  if (!v || typeof v !== "object") return null;
-  const e = Object.entries(v as S).filter(([, x]) => typeof x === "number") as [string, number][];
-  return e.length ? e.map(([k, x]) => `${MODO[k] ?? k.replace(/_/g, " ")}: ${cifra(x, " h")}`).join(" · ") : null;
 }
 
 const GENERAL_LUZ: Fila[] = [
@@ -124,75 +116,16 @@ const RADAR: Fila[] = [
   { label: "Conectividad", valor: (s) => lista(s.connectivity), info: (s) => explicaConectividad(s.connectivity) },
 ];
 
-const RELOJ: { titulo: string; filas: Fila[] }[] = [
-  {
-    titulo: "Esfera y caja",
-    filas: [
-      { label: "Tamaño", valor: (s, p) => (p.talla && /mm/.test(p.talla) ? `Esfera de ${p.talla}` : cifra(s.case_size_mm, " mm")) },
-      { label: "Talla de la correa", valor: (s, p) => (p.talla && !/mm/.test(p.talla) ? p.talla : texto(s.strap_size)) },
-      { label: "Caja", valor: (s) => texto(s.case_material) },
-      { label: "Cristal", valor: (s) => texto(s.lens) },
-      { label: "Bisel", valor: (s) => texto(s.bezel) },
-      { label: "Correa", valor: (s) => texto(s.strap) },
-      { label: "Peso", valor: (_s, p) => cifra(p.peso, " g (con correa)") },
-      { label: "Resistencia al agua", valor: (s) => texto(s.water_rating) },
-    ],
-  },
-  {
-    titulo: "Pantalla",
-    filas: [
-      { label: "Tecnología", valor: (s) => texto(sub(s.screen, "technology")) },
-      { label: "Tamaño", valor: (s) => cifra(sub(s.screen, "size_in"), "″") },
-      { label: "Resolución", valor: (s) => texto(sub(s.screen, "resolution")) },
-      { label: "Táctil", valor: (s) => sino(sub(s.screen, "touch")) },
-    ],
-  },
-  {
-    titulo: "Batería",
-    filas: [
-      { label: "Modo reloj", valor: (s) => (typeof s.battery_smartwatch_days === "number" ? `Hasta ${cifra(s.battery_smartwatch_days, " días")}` : null) },
-      {
-        label: "Con GPS",
-        // Garmin da la autonomía por modos en un texto (battery_text): sin cifra propia, «Depende del modo» y el detalle en el ⓘ
-        valor: (s) => autonomiaGps(sub(s.battery, "hours")) ?? (texto(s.battery_text) ? "Depende del modo" : null),
-        info: (s) => texto(s.battery_text) ?? undefined,
-      },
-      { label: "Carga solar", valor: (s) => (sub(s.battery, "solar") === true ? "Sí" : null) },
-    ],
-  },
-  {
-    titulo: "GPS y mapas",
-    filas: [
-      { label: "Satélites", valor: (s) => lista(s.gnss)?.toUpperCase().replace(/, /g, ", ") ?? null },
-      { label: "Multibanda", valor: (s) => sino(s.multiband) },
-      { label: "Mapas", valor: (s) => sino(s.maps) },
-      { label: "Memoria", valor: (s) => cifra(s.storage_gb, " GB") },
-    ],
-  },
-  {
-    titulo: "Sensores y deporte",
-    filas: [
-      { label: "Sensores", valor: (s) => lista(s.sensors) },
-      { label: "Métricas", valor: (s) => lista(s.metrics) },
-      { label: "Deportes", valor: (s) => lista(s.sport_profiles) },
-      { label: "Conectividad", valor: (s) => lista(s.connectivity) },
-    ],
-  },
-  {
-    titulo: "Funciones",
-    filas: [
-      { label: "Música", valor: (s) => sino(s.music) },
-      { label: "Pagos", valor: (s) => sino(s.payments) },
-      { label: "Linterna", valor: (s) => sino(s.flashlight) },
-      { label: "Llamadas", valor: (s) => sino(s.calls) },
-      { label: "En la caja", valor: (s) => lista(s.in_box) },
-    ],
-  },
-];
-
 const comoAccesorio = (p: Producto): Accesorio => ({
   id: p.id, slug: p.slug, nombre: p.nombre, modelo: p.modelo, modeloId: p.modeloId, marca: p.marca, marcaSlug: p.marcaSlug,
   tipo: p.tipo ?? "gps", precio: p.precio, origen: p.origen, convertido: p.convertido, foto: p.foto, peso: p.peso, url: p.salida?.url ?? "", specs: p.specs,
+});
+
+/** Un reloj con las claves que leen las filas: talla y peso de la versión, y los nombres de GPS de los ciclocomputadores */
+const specsReloj = (p: Producto): S => ({
+  ...p.specs, talla: p.talla, weight_g: p.peso,
+  gnss: p.specs.gnss_systems ?? p.specs.gnss,
+  multiband: p.specs.has_gps === false ? null : (p.specs.multiband_gnss ?? p.specs.multiband),
 });
 
 const aplicar = (grupos: { titulo: string; filas: Fila[] }[], p: Producto): Apartado[] =>
@@ -206,18 +139,18 @@ const aplicar = (grupos: { titulo: string; filas: Fila[] }[], p: Producto): Apar
  * eso será del comparador). Luz de freno solo en luces que no son delanteras y alcance del haz solo en las que no son traseras.
  */
 export function apartados(p: Producto): Apartado[] {
-  const grupos =
-    p.familia === "reloj"
-      ? RELOJ
-      : [
-          { titulo: "General", filas: GENERAL_LUZ },
-          ...(p.familia === "luz-radar" ? [{ titulo: "Radar", filas: RADAR }] : []),
-          { titulo: "Luz", filas: LUZ },
-          { titulo: "Batería", filas: BATERIA_LUZ },
-        ];
+  const grupos = [
+    { titulo: "General", filas: GENERAL_LUZ },
+    ...(p.familia === "luz-radar" ? [{ titulo: "Radar", filas: RADAR }] : []),
+    { titulo: "Luz", filas: LUZ },
+    { titulo: "Batería", filas: BATERIA_LUZ },
+  ];
   const pos = posicion(p.specs);
   const fuera = new Set<string>([...(pos === "delantera" ? ["Luz de freno"] : []), ...(pos === "trasera" ? ["Alcance del haz"] : [])]);
-  const todos = p.familia === "ciclocomputador" ? apartadosAcc(comoAccesorio(p), p.peso, p.discrepancias) : aplicar(grupos, p);
+  const todos =
+    p.familia === "ciclocomputador" ? apartadosAcc(comoAccesorio(p), p.peso, p.discrepancias)
+    : p.familia === "reloj" ? rellenar(RELOJ, specsReloj(p), comoAccesorio(p), p.discrepancias)
+    : aplicar(grupos, p);
   return todos
     .map((g) => ({ ...g, filas: g.filas.filter((f) => f.valor !== null && !fuera.has(f.label)) }))
     .filter((g) => g.filas.length > 0);
@@ -228,13 +161,17 @@ export function vistazo(p: Producto): string[] {
   const s = p.specs;
   if (p.familia === "ciclocomputador") return vistazoAcc(comoAccesorio(p), p.peso);
   if (p.familia === "reloj") {
-    const dias = typeof s.battery_smartwatch_days === "number" ? `hasta ${cifra(s.battery_smartwatch_days, " días")}` : null;
+    const h = dias(horasReloj(s));
     return [
       p.talla && /mm/.test(p.talla) ? `esfera de ${p.talla}` : cifra(s.case_size_mm, " mm"),
-      texto(sub(s.screen, "technology")),
-      dias,
-      s.multiband === true ? "multibanda" : null,
-      sub(s.battery, "solar") === true ? "solar" : null,
+      s.has_gps === false ? "sin GPS" : (s.multiband_gnss ?? s.multiband) === true ? "GPS multibanda" : "GPS",
+      [pantalla(s), pulgadas(s)].filter(Boolean).join(" ") || null,
+      h && h.replace("Hasta", "hasta"),
+      cifra(s.water_rating_atm, " ATM"),
+      s.maps === true ? "mapas" : null,
+      s.elevation_graph === true ? "perfil de altura" : null,
+      (s.battery_solar ?? sub(s.battery, "solar")) === true ? "carga solar" : null,
+      cifra(p.peso, " g"),
     ].filter((x): x is string => !!x);
   }
   const auto = autonomiaLuz(s.battery_hours);

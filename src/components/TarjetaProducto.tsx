@@ -14,7 +14,7 @@ export const fotoProducto = (url: string | null) => (url && fotoPermitida(url) ?
  * de un vistazo, precio y disponibilidad. Toda la tarjeta lleva a la ficha. Sirve para cualquier familia.
  */
 export function TarjetaProducto({ p }: { p: Producto }) {
-  const v = vistazo(p);
+  const v = vistazo(p).slice(0, 5); // la ficha enseña todos; en la tarjeta, lo primero
   return (
     <Link href={`/accesorio/${p.slug}`} className="group grid content-start h-full bg-white no-underline focus-inset">
       <div className="relative aspect-[4/3] border-b border-border">

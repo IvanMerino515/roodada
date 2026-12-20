@@ -5,6 +5,7 @@ import { abs } from "../seo";
 import { AVISO_COMPAT } from "../accesorios/ficha";
 import { FAMILIAS, GRUPOS } from "./familias";
 import { precioTexto } from "./precio";
+import { dias, horasReloj } from "./reloj";
 import { autonomiaLuz, cifra, vistazo } from "./specs";
 import type { Producto } from "./tipos";
 
@@ -97,10 +98,13 @@ export function preguntasProducto(p: Producto, extra: { comprobado: string | nul
     if (typeof s.controls_radar === "boolean") out.push({ q: `¿El ${n} es compatible con radar?`, a: s.controls_radar ? "Sí, enseña los avisos de un radar trasero." : "No, según la ficha oficial." });
   }
   if (p.familia === "reloj") {
-    if (typeof s.battery_smartwatch_days === "number") out.push({ q: `¿Cuánto dura la batería del ${n}?`, a: `Hasta ${s.battery_smartwatch_days} días en modo reloj, según ${p.marca}. Con el GPS en marcha dura bastante menos.` });
-    if (typeof s.multiband === "boolean") out.push({ q: `¿El ${n} tiene GPS multibanda?`, a: s.multiband ? "Sí: es más preciso entre edificios altos y en bosques cerrados." : "No, usa GPS de una banda." });
+    const d = dias(horasReloj(s));
+    if (d) out.push({ q: `¿Cuánto dura la batería del ${n}?`, a: `${d} en modo reloj, según ${p.marca}.${s.has_gps === false ? "" : " Con el GPS en marcha dura bastante menos."}` });
+    const multi = s.multiband_gnss ?? s.multiband;
+    if (typeof multi === "boolean" && s.has_gps !== false) out.push({ q: `¿El ${n} tiene GPS multibanda?`, a: multi ? "Sí: es más preciso entre edificios altos y en bosques cerrados." : "No, usa GPS de una banda." });
   }
-  if (typeof s.water_rating === "string") out.push({ q: `¿${art(p) === "la" ? "La" : "El"} ${n} es resistente al agua?`, a: `Sí: ${s.water_rating}, según ${p.marca}.` });
+  const agua = p.familia === "reloj" && typeof s.water_rating_atm === "number" ? `${s.water_rating_atm} ATM` : s.water_rating;
+  if (typeof agua === "string") out.push({ q: `¿${art(p) === "la" ? "La" : "El"} ${n} es resistente al agua?`, a: `Sí: ${agua}, según ${p.marca}.` });
   return out;
 }
 

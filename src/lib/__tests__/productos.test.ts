@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { familiaDe, listadoDe, migas } from "../productos/familias";
 import { aLaVentaProducto, avisosPrecio, precioDe, precioTexto, type OfertaBruta } from "../productos/precio";
-import { alternativas, deLaMarca, hermanos } from "../productos/relacionados";
+import { sistemasPropios } from "../productos/reloj";
+import { alternativas, deLaMarca, hermanos, otrasVersiones } from "../productos/relacionados";
 import { preguntasProducto, productoJsonLd } from "../productos/seo";
 import { apartados, autonomiaLuz, avisos, vistazo } from "../productos/specs";
 import type { Producto } from "../productos/tipos";
@@ -186,6 +187,53 @@ describe("ficha de ciclocomputador (tickets T1-T13)", () => {
     expect(vistazo(p)).toEqual(["sin GPS (magnético)", "pila CR 2032", "62 g"]);
     expect(fila(p, "Asistente")).toBeUndefined();
     expect(fila(gps({ has_gps: false, rerouting: false }), "Recalcula")?.info).toMatch(/^No tiene GPS/);
+  });
+});
+
+describe("ficha de reloj (mockup M1, tickets T18-T23)", () => {
+  const reloj = (specs: Producto["specs"], x: Partial<Producto> = {}) => producto({ familia: "reloj", marca: "Garmin", marcaSlug: "garmin", nombre: "fēnix", talla: "47 mm", peso: 80, specs, ...x });
+  const fila = (p: Producto, l: string) => apartados(p).flatMap((g) => g.filas).find((f) => f.label === l);
+
+  it("sin dato no hay fila, salvo el idioma; un «false» sale como «No»", () => {
+    const p = reloj({ has_ecg: false });
+    expect(fila(p, "ECG")?.valor).toBe("No");
+    expect(fila(p, "SpO2")).toBeUndefined();
+    expect(fila(p, "Idioma español")?.valor).toBe("No especificado por el fabricante");
+    expect(fila(p, "Diámetro de la esfera")?.valor).toBe("47 mm");
+    expect(fila(reloj({}, { talla: "S/M" }), "Talla de la correa")?.valor).toBe("S/M");
+  });
+  it("batería por modos: horas a días; las notas internas no salen", () => {
+    const p = reloj({ battery_hours_smartwatch: 384, battery_hours_gps: 47, battery_hours_gps_music: 7, notas_campo: { battery_hours_gps_music: "7,5 h según el manual; se guarda 7 h (entero, redondeo a la baja por decisión de Edgar)." } });
+    expect(fila(p, "Modo reloj")?.valor).toBe("Hasta 16 días");
+    expect(fila(p, "Con GPS")?.valor).toBe("Hasta 47 h");
+    expect(fila(p, "Con GPS y música")?.info).toBe("7,5 h según el manual.");
+    expect(fila(reloj({ battery_hours_gps: 81, battery_hours_nota: "Manual: 54/81 h. Se guarda la cifra con carga solar (regla de Edgar)." }), "Con GPS")?.info).toBe("Manual: 54/81 h.");
+    expect(fila(reloj({ battery_smartwatch_days: 6.5 }), "Modo reloj")?.valor).toBe("Hasta 6,5 días");
+  });
+  it("perfil de altura y asistente de subidas, por separado; recuperación con el nombre de la marca", () => {
+    const p = reloj({ elevation_graph: true, has_training_load: true, training_load_system: "Training Load" });
+    expect(fila(p, "Perfil de altura de la ruta")?.valor).toBe("Sí");
+    expect(apartados(p).flatMap((g) => g.filas).some((f) => f.label.startsWith("Asistente de subidas"))).toBe(false);
+    expect(vistazo(p)).toContain("perfil de altura");
+    expect(fila(p, "Carga de entrenamiento")?.valor).toBe("Sí (Training Load)");
+    expect(sistemasPropios(p.specs)).toMatchObject([{ nombre: "Training Load", info: expect.stringMatching(/^Carga de entrenamiento\. /) }]);
+  });
+  it("agua: ATM y metros; el ⓘ solo cuenta su nivel y no contradice a un reloj de buceo", () => {
+    const agua = fila(reloj({ water_rating_atm: 10, water_rating: "WR100" }), "ATM");
+    expect(agua).toMatchObject({ valor: "10 ATM · 100 m", info: "¿Qué aguanta? Natación y snorkel. No sirve para bucear." });
+    expect(fila(reloj({ water_rating_atm: 10, water_rating: "Buceo (100 metros)" }), "ATM")?.info).toContain("hecho para bucear");
+    expect(fila(reloj({}), "ATM")).toBeUndefined();
+  });
+  it("GPS en una sola fila", () => {
+    const gps = (s: Producto["specs"]) => { const p = reloj(s); expect(fila(p, "GPS multibanda")).toBeUndefined(); return fila(p, "GPS"); };
+    expect(gps({ has_gps: true, multiband_gnss: true })?.valor).toBe("Sí, multibanda");
+    expect(gps({ has_gps: true, multiband_gnss: false })).toMatchObject({ valor: "Sí", info: expect.stringContaining("una sola frecuencia") });
+    expect(gps({ has_gps: false, multiband_gnss: false })?.valor).toBe("No");
+  });
+  it("otras versiones: mismo modelo y otra edición; los tamaños van en el selector", () => {
+    const v = (id: number, edicion: string, modeloId = 1) => reloj({ edicion }, { id, modeloId });
+    const todos = [v(1, "Race Acero"), v(2, "Race Titanio"), v(3, "Race Acero"), v(4, "Ocean", 2)];
+    expect(otrasVersiones(todos[0], todos).map((x) => x.id)).toEqual([2]);
   });
 });
 

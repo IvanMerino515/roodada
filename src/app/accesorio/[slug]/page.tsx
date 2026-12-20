@@ -12,6 +12,7 @@ import { valor } from "@/lib/accesorios/ficha";
 import { FAMILIAS, migas } from "@/lib/productos/familias";
 import { getFichaProducto, getProductos } from "@/lib/productos/load";
 import { avisosPrecio, disponible, precioTexto, textoSalida } from "@/lib/productos/precio";
+import { sistemasPropios } from "@/lib/productos/reloj";
 import { descripcionProducto, faqJsonLd, nombreProducto, preguntasProducto, productoJsonLd, tituloProducto } from "@/lib/productos/seo";
 import { apartados, avisos, tablaModos, versiones, vistazo } from "@/lib/productos/specs";
 import { breadcrumbJsonLd } from "@/lib/seo";
@@ -62,6 +63,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
   const antes = avisos(p);
   const otras = versiones(p);
   const modos = tablaModos(p);
+  const propios = p.familia === "reloj" ? sistemasPropios(p.specs) : [];
   const notaModos = typeof p.specs.modes_nota === "string" ? p.specs.modes_nota : null;
   const esLuz = p.familia.startsWith("luz-");
   const salida = textoSalida(p);
@@ -205,6 +207,15 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
             </dl>
           </div>
         ))}
+        {propios.length > 0 && (
+          <div>
+            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Además este dispositivo tiene…</p>
+            <ul className="m-0 px-2 py-1.5 pl-4 border-t border-border grid gap-0.5 list-disc">
+              {propios.map((x) => <li key={x.nombre}><InfoTip label={`Qué es ${x.nombre}`} text={x.info}>{x.nombre}</InfoTip></li>)}
+            </ul>
+            <p className="text-small px-2 pb-1.5">Son sistemas propios de {p.marca}: no se comparan entre marcas.</p>
+          </div>
+        )}
         {modos.length > 0 && (
           <div>
             <div className="eyebrow bg-surface px-2 py-1 border-t border-border">
@@ -232,9 +243,21 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
             </div>
           </div>
         )}
+        {f.otrasVersiones.length > 0 && (
+          <div>
+            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones de este reloj</p>
+            <ul className="list-none m-0 px-2 py-1 border-t border-border grid gap-0.5">
+              {f.otrasVersiones.map((x) => (
+                <li key={x.id}>
+                  <Link href={`/accesorio/${x.slug}`} className="link inline-flex min-h-3 items-center">{x.nombre} · {precioTexto(x)}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {otras.length > 1 && (
           <div>
-            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones en la web de {p.marca}</p>
+            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">{p.familia === "reloj" ? "Colores y acabados" : "Otras versiones"} en la web de {p.marca}</p>
             <ul className="m-0 px-2 py-1.5 pl-4 border-t border-border grid gap-0.5 text-small">
               {otras.map((o) => <li key={o}>{o}</li>)}
             </ul>

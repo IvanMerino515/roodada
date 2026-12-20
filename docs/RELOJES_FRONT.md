@@ -1,7 +1,7 @@
 # Relojes GPS en el front (para Iván y su Claude)
 
 Categoría `electronica-relojes`. Datos: proyecto `proyecto_comparador_ciclismo` (`CONTINUAR.md`). El precio se trata igual que en
-`ACCESORIOS_FRONT.md` (tres casos, ⓘ, envío). **Nada publicado** (`is_published=false`). Actualizado: 7 dic 2026.
+`ACCESORIOS_FRONT.md` (tres casos, ⓘ, envío). **Nada publicado** (`is_published=false`). Actualizado: 20 dic 2026.
 
 ## Qué hay (en la BD desde el 7 dic, sin publicar)
 
@@ -12,6 +12,22 @@ Categoría `electronica-relojes`. Datos: proyecto `proyecto_comparador_ciclismo`
   Versión = familia + edición de Suunto (Acero / Titanio / Solar / 4 GB / 64 GB / tipo de correa). Las ediciones **UTMB World Series** (más baratas)
   son versiones aparte: no mezclar su precio con la normal. Capturado **con nota** (sus condiciones limitan la redistribución).
 - Criterio de Edgar: solo relojes para correr, bici o nadar (triatlón).
+
+## Ficha (20-12-2026): mockup `mockup_ficha_relojes_v1.html`, aprobado por Edgar el 14-12
+
+- Filas en `src/lib/productos/reloj.ts`; las de «Navegación» se reutilizan de los ciclocomputadores (`filasGps`), con los mismos ⓘ.
+- Lee las claves nuevas del schema (`battery_hours_*`, `water_rating_atm`, `gnss_systems`…) y, si faltan, las antiguas.
+- Sin dato no hay fila; «false» sale como «No»; el idioma es la única que sale sin dato («No especificado por el fabricante»).
+- **El selector «Tamaño de esfera» no se toca** (Edgar, 20-12: «está muy bien y es súper importante»). La fila del dato se llama «Diámetro de la esfera».
+- Perfil de altura y asistente de subidas, siempre por separado (nunca se deduce uno del otro).
+- Cambios de Edgar sobre el mockup (20-12):
+  - **Agua:** sin tabla. «10 ATM · 100 m» y en el ⓘ solo lo que aguanta ese nivel. En los ordenadores de buceo de 10 ATM dice que sirven para bucear.
+  - **GPS en una sola fila:** «Sí, multibanda», «Sí» o «No».
+  - **«Además este dispositivo tiene…»:** el nombre del sistema (`*_system`, `climb_profile_name`) y en el ⓘ qué es. No se comparan entre marcas.
+  - **«Otras versiones de este reloj»:** enlaces a nuestras fichas del mismo modelo con otra edición (Acero, Titanio, UTMB…; `otrasVersiones`). Los tamaños van en el selector.
+  - `specs.opciones` son colores de la misma ficha, sin ficha propia: salen sin enlace como «Colores y acabados en la web de…».
+- El ⓘ quita lo interno de las notas («se guarda…», «regla de Edgar»). `version_label` no se enseña: repite tamaño y correa.
+- La ficha de anillo o pulsera (Oura, Whoop) está pendiente: aún no están en la base.
 
 ## ⭐ Tamaño de esfera (decisión de Edgar, 7 dic): bien diferenciado, cada uno con su precio
 

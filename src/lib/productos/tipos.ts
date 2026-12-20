@@ -60,6 +60,8 @@ export type FichaProducto = {
   comprobado: string | null;
   /** Mismo reloj en otros tamaños de esfera (misma specs.edicion), con su precio */
   hermanos: Producto[];
+  /** Otras versiones del mismo reloj con ficha propia (Acero, Titanio, UTMB…) */
+  otrasVersiones: Producto[];
   /** Misma familia y marca, otro modelo */
   deLaMarca: Producto[];
   /** Misma familia, otras marcas, precio parecido */

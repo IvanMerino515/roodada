@@ -21,6 +21,15 @@ export function hermanos(p: Producto, todos: Producto[]): Producto[] {
   return xs.length > 1 ? xs.sort((a, b) => mm(a) - mm(b)) : [];
 }
 
+/**
+ * Relojes: las otras versiones del mismo modelo que tienen ficha nuestra (Acero / Titanio / UTMB…), para enlazarlas
+ * (Edgar, 20-12-2026). Los otros tamaños no: ya están en el selector «Tamaño de esfera».
+ */
+export const otrasVersiones = (p: Producto, todos: Producto[]): Producto[] =>
+  p.familia !== "reloj" ? [] : todos
+    .filter((x) => x.modeloId === p.modeloId && x.id !== p.id && x.specs.edicion !== p.specs.edicion)
+    .sort((a, b) => String(a.specs.edicion).localeCompare(String(b.specs.edicion), "es") || mm(a) - mm(b));
+
 /** Uno por modelo: el primero que aparece (la lista llega ordenada por preferencia) */
 const unoPorModelo = (xs: Producto[]) => xs.filter((x, i) => xs.findIndex((y) => y.modeloId === x.modeloId) === i);
 

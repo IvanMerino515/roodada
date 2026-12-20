@@ -4,7 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { supabase } from "../supabase/server";
 import { CATEGORIAS_PRODUCTO, familiaDe } from "./familias";
 import { precioDe, type OfertaBruta } from "./precio";
-import { alternativas, deLaMarca, hermanos } from "./relacionados";
+import { alternativas, deLaMarca, hermanos, otrasVersiones } from "./relacionados";
 import type { Discrepancia, FichaProducto, Producto } from "./tipos";
 
 // Productos que no son bicis (8-12-2026): luces, ciclocomputadores y relojes. Misma regla que getAccesorios (Edgar): en la
@@ -111,6 +111,7 @@ export async function getFichaProducto(slug: string): Promise<FichaProducto | nu
     fotos: ((med.data ?? []) as { source_url: string; alt_es: string | null }[]).map((m) => ({ url: m.source_url, alt: m.alt_es })),
     comprobado: (of.data as { last_checked_at: string | null } | null)?.last_checked_at ?? null,
     hermanos: hermanos(p, todos),
+    otrasVersiones: otrasVersiones(p, todos),
     deLaMarca: deLaMarca(p, todos),
     alternativas: alternativas(p, todos),
   };

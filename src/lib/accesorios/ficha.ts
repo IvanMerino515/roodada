@@ -36,9 +36,11 @@ export const AVISO_COMPAT =
 /** Valores de la base → como se escriben en la web (enums en minúsculas y textos de pantalla en inglés) */
 const NOMBRES: Record<string, string> = {
   gps: "GPS", glonass: "GLONASS", galileo: "Galileo", beidou: "BeiDou", qzss: "QZSS",
-  bluetooth: "Bluetooth", wifi: "Wi-Fi", movil: "Datos móviles", "ant+": "ANT+",
+  bluetooth: "Bluetooth", wifi: "Wi-Fi", nfc: "NFC", lte: "LTE", movil: "Datos móviles", "ant+": "ANT+",
   "usb-c": "USB-C", "micro-usb": "Micro-USB", "cable-propio": "Cable propio",
   cambio_electronico: "cambio electrónico", ebike: "e-bike", camara: "cámara", presion_neumaticos: "presión de neumáticos",
+  fc_externa: "banda de pulso", foot_pod: "sensor de zancada", temperatura_ambiente: "temperatura ambiente",
+  amoled: "AMOLED", mip: "MIP", lcd: "LCD", microled: "MicroLED", "e-ink": "Tinta electrónica", plastico: "plástico", ceramica: "cerámica",
   "bryton active": "Bryton Active", "connect iq": "Connect IQ", "garmin connect": "Garmin Connect",
   "hammerhead companion": "Hammerhead Companion", "hammerhead dashboard": "Hammerhead Dashboard", "igpsport app": "iGPSPORT",
   komoot: "Komoot", onelapfit: "OneLapFit", relive: "Relive", "ride with gps": "Ride with GPS", ridewithgps: "Ride with GPS",
@@ -49,9 +51,9 @@ const NOMBRES: Record<string, string> = {
   "color tft mip touch screen": "TFT MIP táctil a color", "high reflectance color tft lcd": "TFT LCD a color de alta reflectancia",
   "mono lcd": "LCD monocromo", "segment type htn lcd": "LCD HTN de segmentos",
 };
-const nombres = (v: unknown) => (Array.isArray(v) ? lista(v.map((x) => NOMBRES[String(x).toLowerCase()] ?? x)) : typeof v === "string" && v ? (NOMBRES[v.toLowerCase()] ?? v) : null);
+export const nombres = (v: unknown) => (Array.isArray(v) ? lista(v.map((x) => NOMBRES[String(x).toLowerCase()] ?? x)) : typeof v === "string" && v ? (NOMBRES[v.toLowerCase()] ?? v) : null);
 
-const mayuscula = (t: string | null) => t && t.charAt(0).toUpperCase() + t.slice(1);
+export const mayuscula = (t: string | null) => t && t.charAt(0).toUpperCase() + t.slice(1);
 
 const horasGps = (s: S) => s.battery_hours ?? sub(s.battery, "hours");
 const esColor = (s: S): boolean | null => {
@@ -59,11 +61,11 @@ const esColor = (s: S): boolean | null => {
   const c = sub(s.screen, "color");
   return typeof c === "boolean" ? c : null;
 };
-const temperatura = (v: unknown) => {
+export const temperatura = (v: unknown) => {
   const [min, max] = [sub(v, "min"), sub(v, "max")];
   return typeof min === "number" && typeof max === "number" ? `De ${min} a ${max} °C` : null;
 };
-const pais = (v: unknown) => (typeof v === "string" && /^[A-Z]{2}$/.test(v) ? (new Intl.DisplayNames("es", { type: "region" }).of(v) ?? v) : null);
+export const pais = (v: unknown) => (typeof v === "string" && /^[A-Z]{2}$/.test(v) ? (new Intl.DisplayNames("es", { type: "region" }).of(v) ?? v) : null);
 
 const GENERAL: Fila[] = [
   { label: "Peso", valor: (s) => num(s.weight_g ?? null, " g") },
@@ -75,7 +77,7 @@ const GENERAL: Fila[] = [
 /** ⓘ de «Navegación» (Edgar, 18-12-2026): qué quiere decir cada dato, según sea «Sí» o «No». Definiciones del schema de datos. */
 const SIN_GPS = "No tiene GPS: no sabe dónde estás, así que no puede enseñarte mapas ni guiarte por una ruta.";
 const DE_RUTA = new Set(["maps", "turn_by_turn", "rerouting", "on_device_routing"]);
-const explica = (campo: string, si: string, no: string) => (s: S) =>
+export const explica = (campo: string, si: string, no: string) => (s: S) =>
   s[campo] === true ? si : s[campo] === false ? (s.has_gps === false && DE_RUTA.has(campo) ? SIN_GPS : no) : null;
 
 const FILAS: Record<TipoAcc, { titulo: string; filas: Fila[] }[]> = {
@@ -216,21 +218,29 @@ const FILAS: Record<TipoAcc, { titulo: string; filas: Fila[] }[]> = {
  * la web y la ficha técnica (T11; manda la ficha técnica). Si la web no da el dato, no hay discrepancia que contar.
  */
 function infoDe(f: Fila, s: S, ds: Discrepancia[], v: string | null): string | undefined {
-  const nota = f.campo ? texto(sub(s.notas_campo, f.campo)) : null;
+  // «7,5 h según el manual; se guarda 7 h (…decisión de Edgar)»: lo de cómo se guarda es interno
+  const limpia = (t: string | null) => t?.replace(/[;.]\s*se guarda [^.]*\.?/i, ".") ?? null;
+  const nota = limpia(f.campo ? texto(sub(s.notas_campo, f.campo)) : null);
+  const propia = limpia((typeof f.info === "function" ? f.info(s) : f.info) ?? null);
   // El idioma lo decidió Edgar a mano (14-12-2026: todos los Coospo en español, aunque el manual del BC200 diga que no)
-  const d = nota || f.campo === "language_es" ? undefined : ds.find((x) => x.campo === f.campo && !x.web.startsWith("(no indica"));
+  // y hay notas que ya cuentan lo que dice la web («La web de Polar indica…»)
+  const d = nota || propia?.includes("La web de ") || f.campo === "language_es" ? undefined : ds.find((x) => x.campo === f.campo && !x.web.startsWith("(no indica"));
   const xs = [
-    typeof f.info === "function" ? f.info(s) : f.info,
+    propia,
     nota === v ? null : nota,
     d && `El dato de la web oficial es ${d.web}, sin embargo en su ficha técnica especifica ${d.tecnica}`.replace(/\.?$/, "."),
   ].filter((x): x is string => !!x);
   return xs.length ? xs.join(" ") : undefined;
 }
 
-export function apartados(a: Accesorio, pesoG: number | null, discrepancias: Discrepancia[] = []): Apartado[] {
-  const s: S = { ...a.specs, weight_g: pesoG ?? a.specs.weight_g };
-  return FILAS[a.tipo].map((g) => ({ titulo: g.titulo, filas: g.filas.map((f) => { const v = f.valor(s, a); return { label: f.label, valor: v, info: infoDe(f, s, discrepancias, v) }; }) }));
-}
+export const rellenar = (grupos: { titulo: string; filas: Fila[] }[], s: S, a: Accesorio, discrepancias: Discrepancia[]): Apartado[] =>
+  grupos.map((g) => ({ titulo: g.titulo, filas: g.filas.map((f) => { const v = f.valor(s, a); return { label: f.label, valor: v, info: infoDe(f, s, discrepancias, v) }; }) }));
+
+export const apartados = (a: Accesorio, pesoG: number | null, discrepancias: Discrepancia[] = []): Apartado[] =>
+  rellenar(FILAS[a.tipo], { ...a.specs, weight_g: pesoG ?? a.specs.weight_g }, a, discrepancias);
+
+/** Filas de un apartado de los ciclocomputadores, para reutilizarlas en los relojes (mismas definiciones y mismos ⓘ) */
+export const filasGps = (titulo: string): Fila[] => FILAS.gps.find((g) => g.titulo === titulo)?.filas ?? [];
 export const cuenta = (xs: Apartado[]) => {
   const f = xs.flatMap((x) => x.filas);
   return { campos: f.length, publicados: f.filter((x) => x.valor !== null).length };
