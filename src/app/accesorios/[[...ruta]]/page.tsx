@@ -7,6 +7,7 @@ import { TarjetaProducto } from "@/components/TarjetaProducto";
 import { int } from "@/lib/format";
 import { FAMILIAS, FAMILIAS_ORDEN, GRUPOS, listadoDe, migas, rutaFamilia, rutaGrupo, RUTAS_LISTADO, type Familia, type Listado } from "@/lib/productos/familias";
 import { getProductos } from "@/lib/productos/load";
+import { rutaComparar } from "@/lib/productos/posiciones";
 import { aLaVentaProducto } from "@/lib/productos/precio";
 import type { Producto } from "@/lib/productos/tipos";
 import { abs, breadcrumbJsonLd } from "@/lib/seo";
@@ -95,6 +96,11 @@ export default async function AccesoriosPage({ params }: PageProps<"/accesorios/
         {xs.length > 0 && (
           <p className="eyebrow num">
             {int(xs.length)} productos · {int(marcas)} marcas
+          </p>
+        )}
+        {xs.length > 1 && fams.every((f) => f.startsWith("luz-")) && (
+          <p>
+            <Link href={rutaComparar(l.clase === "familia" && l.familia !== "luz-delantera" ? "trasera" : "delantera", [])} className="btn">Comparar luces <span aria-hidden="true">→</span></Link>
           </p>
         )}
       </header>

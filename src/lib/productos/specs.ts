@@ -2,7 +2,7 @@
 // RELOJES_FRONT.md): solo lo que publica la marca («No publicado» si falta, nunca estimado salvo los lúmenes desde lux, que
 // llevan su ⓘ) y nunca las claves internas (sku de marca, tipo_lezyne, shopify_variant…). Los ciclocomputadores usan las
 // filas de la ficha de Edgar (accesorios/ficha.ts). Funciones puras.
-import { apartados as apartadosAcc, AVISO_COMPAT, horas, lista, rellenar, sino, sub, texto, vistazo as vistazoAcc, type Apartado } from "../accesorios/ficha";
+import { apartados as apartadosAcc, AVISO_COMPAT, horas, lista, nombres, rellenar, sino, sub, texto, vistazo as vistazoAcc, type Apartado } from "../accesorios/ficha";
 import type { Accesorio } from "../accesorios/tipos";
 import { FAMILIAS } from "./familias";
 import { explicacionIP, valorIP } from "./ip";
@@ -22,8 +22,11 @@ export function autonomiaLuz(v: unknown): string | null {
   return horas(v);
 }
 
+/** Un solo nombre para cada conector: «Type-C» es USB-C y «Micro USB», Micro-USB */
+const carga = (v: unknown) => texto(v)?.replace(/^type-c/i, "USB-C").replace(/^micro[ -]usb/i, "Micro-USB") ?? null;
+
 const GENERAL_LUZ: Fila[] = [
-  { label: "Tipo de carga", valor: (s) => texto(s.charging) },
+  { label: "Tipo de carga", valor: (s) => carga(s.charging) },
   { label: "Tipo", valor: (_s, p) => FAMILIAS[p.familia].singular },
   { label: "Montaje", valor: (s) => (s.montaje === "casco" ? "En el casco" : texto(s.mount)), info: (s) => texto(s.mount_nota) ?? undefined },
   { label: "Peso", valor: (_s, p) => cifra(p.peso, " g"), info: (s) => texto(s.peso_nota) ?? undefined },
@@ -113,7 +116,16 @@ const RADAR: Fila[] = [
   { label: "Avisa en", valor: (s) => lista(s.alerts_on), info: () => AVISO_COMPAT },
   { label: "Vehículos a la vez", valor: (s) => cifra(s.radar_targets_max, "") },
   { label: "Solo radar (sin luz)", valor: (s) => sino(s.radar_only_mode) },
-  { label: "Conectividad", valor: (s) => lista(s.connectivity), info: (s) => explicaConectividad(s.connectivity) },
+  { label: "Conectividad", valor: (s) => nombres(s.connectivity), info: (s) => explicaConectividad(s.connectivity) },
+];
+
+const labels = (fs: Fila[]) => fs.map((f) => f.label);
+/** Orden de las filas en el comparador de luces (comparar.ts): el de la ficha, con precio y disponibilidad delante */
+export const ORDEN_LUZ: { titulo: string; labels: string[] }[] = [
+  { titulo: "General", labels: ["Precio", "Disponible", ...labels(GENERAL_LUZ)] },
+  { titulo: "Radar", labels: labels(RADAR).filter((l) => l !== "Conectividad") },
+  { titulo: "Luz", labels: [...labels(LUZ), "Conectividad"] },
+  { titulo: "Batería", labels: labels(BATERIA_LUZ) },
 ];
 
 const comoAccesorio = (p: Producto): Accesorio => ({

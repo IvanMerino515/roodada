@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { compararLuces, seleccion } from "../productos/comparar";
 import { familiaDe, listadoDe, migas } from "../productos/familias";
 import { aLaVentaProducto, avisosPrecio, precioDe, precioTexto, type OfertaBruta } from "../productos/precio";
 import { sistemasPropios } from "../productos/reloj";
@@ -234,6 +235,45 @@ describe("ficha de reloj (mockup M1, tickets T18-T23)", () => {
     const v = (id: number, edicion: string, modeloId = 1) => reloj({ edicion }, { id, modeloId });
     const todos = [v(1, "Race Acero"), v(2, "Race Titanio"), v(3, "Race Acero"), v(4, "Ocean", 2)];
     expect(otrasVersiones(todos[0], todos).map((x) => x.id)).toEqual([2]);
+  });
+});
+
+describe("comparador de luces", () => {
+  const luz = (slug: string, specs: Producto["specs"], p: Partial<Producto> = {}) => producto({ id: slug.length, slug, familia: "luz-delantera", specs: { position: "delantera", ...specs }, ...p });
+  const fila = (ps: Producto[], label: string) => compararLuces(ps).flatMap((g) => g.filas).find((f) => f.label === label);
+  const gana = (ps: Producto[], label: string) => fila(ps, label)?.celdas.map((c) => c.gana);
+
+  it("nunca mezcla delanteras y traseras, sin repetir y cuatro como mucho", () => {
+    const t = { position: "trasera" };
+    const todos = [luz("a", {}), luz("b", {}), luz("c", t), luz("d", {}), luz("e", {}), luz("f", {}), luz("r", {}, { familia: "reloj" })];
+    const ver = (tipo: string | undefined, s: string) => { const r = seleccion(tipo, [...s], todos); return [r.pos, r.luces.map((p) => p.slug).join("")]; };
+    expect(ver("delanteras", "abcdefa")).toEqual(["delantera", "abde"]);
+    expect(ver("traseras", "abc")).toEqual(["trasera", "c"]);
+    expect(ver(undefined, "ca")).toEqual(["trasera", "c"]);
+    expect(ver("zzz", "xr")).toEqual(["delantera", ""]);
+  });
+  it("gana la mejor: menos precio y peso, más lúmenes; con empate total o un solo dato, ninguna", () => {
+    const a = luz("a", { lumens_max: 800, water_rating: "IPX7", beam_range_m: 90 }, { precio: 5000, peso: 100 });
+    const b = luz("b", { lumens_max: 1200, water_rating: "IP67" }, { precio: 9000, peso: 150 });
+    expect([gana([a, b], "Precio"), gana([a, b], "Peso"), gana([a, b], "Lúmenes máximos")]).toEqual([[true, false], [true, false], [false, true]]);
+    expect(gana([a, b], "Resistencia al agua")).toEqual([false, false]);
+    expect(fila([a, b], "Alcance del haz")).toMatchObject({ cambia: true, celdas: [{ gana: false }, { valor: null, noAplica: undefined }] });
+    expect(fila([a, b], "Cámara")).toBeUndefined();
+  });
+  it("los lúmenes estimados no ganan, ni una dinamo compite con una de batería", () => {
+    const a = luz("a", { lumens_max: 800, battery_hours: { max: 10 }, charging: "Type-C" });
+    const est = luz("b", { lumens_max: 1200, lumens_estimado: { nota_i: "x" } });
+    const din = luz("c", { lumens_max: 1200, alimentacion: "dinamo" }, { peso: 20 });
+    expect(gana([a, est], "Lúmenes máximos")).toEqual([false, false]);
+    expect(gana([a, din], "Peso")).toEqual([false, false]);
+    expect(fila([a, din], "Autonomía")?.celdas[1].noAplica).toContain("dinamo");
+    expect(fila([a, din], "Tipo de carga")?.celdas[0].valor).toBe("USB-C");
+  });
+  it("una trasera sin radar dice «Sin radar», no «No publicado»", () => {
+    const r = luz("a", { position: "trasera", radar: true, radar_range_m: 150 }, { familia: "luz-radar" });
+    const s = luz("b", { position: "trasera", connectivity: ["ant+"] }, { familia: "luz-trasera" });
+    expect(fila([r, s], "Detecta coches a")?.celdas[1]).toMatchObject({ valor: null, noAplica: "Sin radar" });
+    expect(fila([r, s], "Conectividad")?.celdas.map((c) => c.valor)).toEqual([null, "ANT+"]);
   });
 });
 
