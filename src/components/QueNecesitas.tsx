@@ -22,6 +22,8 @@ export function QueNecesitas({ bicis, marcas, accesorios }: { bicis: string; mar
     setTimeout(() => setQue(q), 200);
   };
 
+  // Sin accesorios publicados no hay nada que elegir: directo a la guía de bicis, como antes (sin clic de más)
+  if (!accesorios.length) return <Guide />;
   if (que === "bici") {
     return (
       <div className="grid gap-3">
