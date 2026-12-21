@@ -10,7 +10,7 @@ Actualizado: 7 dic 2026.
   **Todo lo de luces (datos, etiquetas, avisos, marcas especiales): `docs/LUCES_FRONT.md`.**
 - **Ciclocomputadores** (categoría `electronica-ciclocomputadores`).
 - **Relojes** (categoría `electronica-relojes`): todo en `docs/RELOJES_FRONT.md` (⭐ tamaño de esfera bien diferenciado, cada uno con su precio).
-- Hoy `getAccesorios()` (`src/lib/accesorios/load.ts`) **solo trae luces con radar**: hay que abrirlo a las luces sin radar.
+- `getAccesorios()` (`src/lib/accesorios/load.ts`), lo que usa la guía: ciclocomputadores y todas las luces, sacados de `getProductos` (21-12-2026).
 
 ## Precio (un solo criterio de «a la venta» en toda la web: `aLaVenta`)
 
@@ -62,7 +62,28 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
   faltan, las antiguas. Sin dato no hay fila, salvo «Idioma español». En el ⓘ van `specs.notas_campo` y, si no hay nota, la
   diferencia entre web y ficha técnica (`specs_raw.ficha_v2.discrepancias`; manda la ficha técnica). Magnéticos: aviso en «Antes de
   comprar» y «Sin GPS (magnético)» en «De un vistazo». Perfil de altura y asistente de subidas son datos distintos: dos filas, cada una
-  con su ⓘ, y el perfil también en «De un vistazo». `trail_junction_alerts` es solo del comparador. **Comparador (T8-T10): pendiente.**
+  con su ⓘ, y el perfil también en «De un vistazo». `trail_junction_alerts` es solo del comparador. **Comparador (T8-T10 y T13): hecho el 21-12-2026.**
+
+## Guía de accesorios (`/guia` → Accesorios; ampliada el 21-12-2026)
+
+- Qué recomienda: ciclocomputador, luz delantera, luz trasera y luz trasera con radar. Trasera con y sin radar se excluyen. «Rodillo», en «Pronto». Relojes, no.
+- Código: `src/lib/accesorios/recomendar.ts` (preguntas, pesos y topes) y `src/components/GuiaAccesorios.tsx`.
+- Luz sin radar: qué necesitas → de dónde saca la energía → presupuesto → uso → prioridades. Sin nivel. Con GPS o radar siguen las preguntas aprobadas el 3-12.
+- La energía (batería, e-bike, dinamo) filtra: nadie recibe una luz que su bici no pueda alimentar. Las luces con solo `ebike: true` cuentan como e-bike, también en el comparador.
+- Lúmenes: los tramos de `CONTRATO_CAMPOS.md` son el tope (de ahí para arriba no suma más) y, en delanteras, también el mínimo: 400 lm en ruta o carretera, 800 en montaña. Sin dato o estimados, no se descartan. Autonomía: a partir de 24 h no suma más.
+- Las luces de casco no se recomiendan. El pack radar + faro no se junta con otra delantera.
+- Varias cosas a la vez: hasta 5 conjuntos con una de cada, dentro del presupuesto total. Con una sola, botón al comparador con las 4 primeras.
+- «De los más baratos» solo si gana en precio a 3 de cada 4. Asistente de subidas y perfil de altura puntúan por separado.
+- **Los pesos de las luces sin radar son propuesta de Claude: falta el visto bueno de Edgar** (`PESOS_USO`).
+- Al navegador solo van las claves de `SPECS_GUIA`: si el recomendador o la tarjeta usan una nueva, añadirla ahí.
+
+## Comparador de ciclocomputadores (21-12-2026): `/comparativa/ciclocomputadores?gps=slug,slug`
+
+- Mockup aprobado el 12-12: `docs/mockups/ciclos/mockup_comparador_ciclos_v1.html` (repo de datos). Reglas en `src/lib/productos/comparar.ts`; selector y tabla, comunes con las luces: `HuecosComparar` y `Comparativa`.
+- Con y sin GPS se pueden mezclar, pero solo gana uno entre los del mismo tipo (`positioning_type`). El magnético lleva su etiqueta y un aviso encima de la tabla.
+- Gana (en amarillo y con ●) el menor precio y peso, y lo mayor en agua, garantía, pantalla, campos por página, autonomía, capacidad, memoria y RAM.
+- «Avisos de cruces de senderos» (`trail_junction_alerts`) solo sale aquí. Con pila, «No aplica» en autonomía y carga; sin GPS, «Sin GPS» en satélites y multibanda.
+- Una lista en otro orden («ANT+, Bluetooth») no cuenta como diferencia.
 - **Listados** `/accesorios`, `/accesorios/luces`, `/accesorios/luces/{delanteras,traseras,con-radar}`, `/accesorios/electronica`,
   `/accesorios/ciclocomputadores`, `/accesorios/relojes-gps`: destino de las migas. Sin productos publicados no se indexan.
 - **Salida** por `/ir/<slug>` como las bicis (clic apuntado, afiliado solo para personas). Solo PVP sin tienda: a la web de la marca.

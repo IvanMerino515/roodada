@@ -4,16 +4,10 @@ import type { ReactNode } from "react";
 import { FotoBici } from "./FotoBici";
 import { vistazo } from "@/lib/accesorios/ficha";
 import type { Accesorio } from "@/lib/accesorios/tipos";
-import { eur } from "@/lib/format";
 import { fotoPermitida } from "@/lib/fotosPermitidas";
 import { SIN_FOTO } from "@/lib/imagen";
+import { precioTexto } from "@/lib/productos/precio";
 
-/** Precio tal como se enseña en tarjeta y ficha de accesorio */
-export function precioAcc(a: Accesorio) {
-  if (a.precio === null) return "Precio no publicado";
-  if (a.convertido) return `Desde ${eur(a.precio)}`;
-  return a.origen === "pvp" ? `PVP ${eur(a.precio)}` : eur(a.precio);
-}
 export const fotoAcc = (url: string | null) => (url && fotoPermitida(url) ? url : SIN_FOTO);
 
 /**
@@ -33,7 +27,7 @@ export function TarjetaAccesorio({ a, children }: { a: Accesorio; children?: Rea
           <p className="eyebrow">{a.marca}</p>
           <h3 className="font-display text-h4 uppercase leading-tight group-hover:underline">{a.nombre}</h3>
           {v.length > 0 && <p className="text-small">{v.join(" · ")}</p>}
-          <p className="font-display text-h3 num">{precioAcc(a)}</p>
+          <p className="font-display text-h3 num">{precioTexto(a)}</p>
         </div>
       </Link>
       <div className="grid gap-1 px-2 pb-2 pt-1">

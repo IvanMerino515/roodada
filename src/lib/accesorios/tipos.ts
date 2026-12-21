@@ -1,6 +1,7 @@
 // Recomendador de accesorios (3-12-2026): tipos compartidos entre el servidor (load.ts), la lógica (recomendar.ts) y la guía.
 
-export type TipoAcc = "gps" | "radar";
+/** delantera y trasera: luces sin radar */
+export type TipoAcc = "gps" | "delantera" | "trasera" | "radar";
 
 export type Accesorio = {
   id: number;
@@ -20,17 +21,5 @@ export type Accesorio = {
   foto: string | null;
   /** Peso oficial en gramos (variants.weight_g) */
   peso: number | null;
-  url: string;
   specs: Record<string, unknown>;
-};
-
-/** Ficha de un accesorio: todo lo de la tarjeta más fotos, tienda, stock, fecha y notas */
-export type FichaAcc = {
-  a: Accesorio;
-  fotos: { url: string; alt: string | null }[];
-  tienda: string | null;
-  enStock: boolean | null;
-  comprobado: string | null;
-  notas: string | null;
-  otros: Accesorio[];
 };

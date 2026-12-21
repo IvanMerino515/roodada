@@ -1,6 +1,8 @@
+import { alternar, pasos, recomendar, type RespuestasAcc } from "../accesorios/recomendar";
+import type { Accesorio, TipoAcc } from "../accesorios/tipos";
 import { describe, expect, it } from "vitest";
 
-import { compararLuces, seleccion } from "../productos/comparar";
+import { comparar, etiquetaDe, seleccion, seleccionGps } from "../productos/comparar";
 import { familiaDe, listadoDe, migas } from "../productos/familias";
 import { aLaVentaProducto, avisosPrecio, precioDe, precioTexto, type OfertaBruta } from "../productos/precio";
 import { sistemasPropios } from "../productos/reloj";
@@ -240,7 +242,7 @@ describe("ficha de reloj (mockup M1, tickets T18-T23)", () => {
 
 describe("comparador de luces", () => {
   const luz = (slug: string, specs: Producto["specs"], p: Partial<Producto> = {}) => producto({ id: slug.length, slug, familia: "luz-delantera", specs: { position: "delantera", ...specs }, ...p });
-  const fila = (ps: Producto[], label: string) => compararLuces(ps).flatMap((g) => g.filas).find((f) => f.label === label);
+  const fila = (ps: Producto[], label: string) => comparar(ps).flatMap((g) => g.filas).find((f) => f.label === label);
   const gana = (ps: Producto[], label: string) => fila(ps, label)?.celdas.map((c) => c.gana);
 
   it("nunca mezcla delanteras y traseras, sin repetir y cuatro como mucho", () => {
@@ -274,6 +276,80 @@ describe("comparador de luces", () => {
     const s = luz("b", { position: "trasera", connectivity: ["ant+"] }, { familia: "luz-trasera" });
     expect(fila([r, s], "Detecta coches a")?.celdas[1]).toMatchObject({ valor: null, noAplica: "Sin radar" });
     expect(fila([r, s], "Conectividad")?.celdas.map((c) => c.valor)).toEqual([null, "ANT+"]);
+  });
+});
+
+describe("comparador de ciclocomputadores", () => {
+  const gps = (slug: string, specs: Producto["specs"], p: Partial<Producto> = {}) => producto({ slug, familia: "ciclocomputador", tipo: "gps", specs: { has_gps: true, positioning_type: "gps", ...specs }, ...p });
+  const magnetico = gps("m", { has_gps: false, positioning_type: "magnetico", battery_kind: "pila", battery_model: "CR 2032", maps: false, screen_size_in: 9 }, { peso: 10 });
+  const fila = (ps: Producto[], titulo: string, label: string) => comparar(ps).find((g) => g.titulo === titulo)?.filas.find((f) => f.label === label);
+
+  it("solo ciclocomputadores, sin repetir y cuatro como mucho", () => {
+    const todos = [..."abcde"].map((s) => gps(s, {}));
+    expect(seleccionGps([..."zabacde"], [...todos, producto({ slug: "z" })]).map((p) => p.slug).join("")).toBe("abcd");
+  });
+  it("gana más pantalla, memoria y autonomía, con las claves nuevas o las antiguas", () => {
+    const a = gps("a", { screen_size_in: 3.5, storage_gb: 32, battery_hours: { max: 20 } });
+    const b = gps("b", { screen: { size_in: 2.4 }, battery: { hours: { max: 35 } }, trail_junction_alerts: true });
+    expect(fila([a, b], "Pantalla", "Tamaño")?.celdas.map((c) => c.gana)).toEqual([true, false]);
+    expect(fila([a, b], "Batería", "Autonomía")?.celdas.map((c) => c.gana)).toEqual([false, true]);
+    expect(fila([a, b], "Extras", "Memoria")?.celdas).toMatchObject([{ valor: "32 GB", gana: false }, { valor: null, gana: false }]);
+    expect(fila([a, b], "Navegación", "Avisos de cruces de senderos")?.celdas.map((c) => c.valor)).toEqual([null, "Sí"]);
+  });
+  it("la misma lista en otro orden no es una diferencia", () => {
+    const [a, b] = [gps("a", { gnss: ["gps", "galileo"] }), gps("b", { gnss: ["galileo", "gps"] })];
+    expect(fila([a, b], "Navegación", "Satélites")?.cambia).toBe(false);
+  });
+  it("un magnético no compite con los GPS y no confunde «Tipo» de aparato con «Tipo» de batería", () => {
+    const a = gps("a", { screen_size_in: 3.5, battery_kind: "recargable", gnss: ["gps"], maps: true, battery_hours: { max: 20 } });
+    expect(fila([a, magnetico], "General", "Peso")?.celdas.some((c) => c.gana)).toBe(false);
+    expect(fila([a, magnetico], "General", "Tipo")?.celdas[1].valor).toBe("Ciclocomputador sin GPS");
+    expect(fila([a, magnetico], "Batería", "Tipo")?.celdas[1].valor).toBe("Pila · CR 2032");
+    expect(fila([a, magnetico], "Navegación", "Mapas")?.celdas[1].valor).toBe("No");
+    expect(fila([a, magnetico], "Navegación", "Satélites")?.celdas[1].noAplica).toBe("Sin GPS");
+    expect(fila([a, magnetico], "Batería", "Autonomía")?.celdas[1].noAplica).toContain("pila");
+    expect([etiquetaDe(a), etiquetaDe(magnetico)]).toEqual([null, "Magnético · sin GPS"]);
+  });
+});
+
+describe("guía de accesorios", () => {
+  let id = 1000;
+  const acc = (tipo: TipoAcc, precio: number, specs: Accesorio["specs"] = {}, p: Partial<Accesorio> = {}): Accesorio => {
+    id++;
+    return { id, slug: `s${id}`, nombre: `N${id}`, modelo: "", modeloId: id, marca: `M${id}`, marcaSlug: `m${id}`, tipo, precio: precio * 100, origen: "tienda", convertido: null, foto: null, peso: null, specs, ...p };
+  };
+  const uno = (todos: Accesorio[], r: Partial<RespuestasAcc>) => { const x = recomendar(todos, { tipos: ["delantera"], energia: "bateria", prioridades: [], ...r }); return x.modo === "uno" ? x.lista.map((y) => y.a) : []; };
+
+  it("una luz normal no pregunta el nivel; con GPS o radar, sí", () => {
+    expect(pasos({ tipos: ["delantera", "trasera"], prioridades: [] })).toEqual(["tipos", "energia", "presupuesto", "uso", "prioridades"]);
+    expect(pasos({ tipos: ["gps"], nivel: "justo", prioridades: [] })).toEqual(["tipos", "nivel", "presupuesto", "uso"]);
+    expect(pasos({ tipos: ["gps", "delantera"], nivel: "tope", prioridades: [] })).toEqual(["tipos", "nivel", "energia", "presupuesto", "uso", "llevas", "prioridades"]);
+  });
+  it("trasera con y sin radar se excluyen", () => {
+    expect(alternar(["delantera", "trasera"], "radar")).toEqual(["delantera", "radar"]);
+    expect(alternar(["radar"], "gps")).toEqual(["gps", "radar"]);
+  });
+  it("solo luces que esa bici puede alimentar, y nunca de casco", () => {
+    const [pila, ebike, dinamo, casco] = [acc("delantera", 30), acc("delantera", 30, { ebike: true }), acc("delantera", 30, { alimentacion: "dinamo" }), acc("delantera", 30, { montaje: "casco" })];
+    const todos = [pila, ebike, dinamo, casco];
+    expect(uno(todos, {})).toEqual([pila]);
+    expect(uno(todos, { energia: "e-bike" })).toEqual([ebike]);
+    expect(uno(todos, { energia: "dinamo" })).toEqual([dinamo]);
+  });
+  it("en el monte fuera las que no alumbran; en ciudad, más lúmenes de la cuenta no ganan a la barata", () => {
+    const [chica, media, foco] = [acc("delantera", 20, { lumens_max: 80 }), acc("delantera", 30, { lumens_max: 400 }), acc("delantera", 300, { lumens_max: 6000 })];
+    expect(uno([chica, media, foco], { uso: "montana" })).toEqual([foco]);
+    expect(uno([chica, media, foco], { uso: "rodar" })[0]).toBe(media);
+  });
+  it("conjuntos: caben en el presupuesto aunque lo mejor de cada cosa no quepa, y el pack con faro no va con otra delantera", () => {
+    const todos = [acc("delantera", 55, { lumens_max: 800 }), acc("delantera", 15, { lumens_max: 400 }), acc("radar", 55, { radar_range_m: 200, position: "combo" }), acc("radar", 40, { radar_range_m: 100 })];
+    const r = recomendar(todos, { tipos: ["delantera", "radar"], energia: "bateria", presupuesto: 60, uso: "entreno", prioridades: [] });
+    expect(r.modo === "conjunto" && r.conjuntos.map((c) => c.items.map((x) => x.a.precio))).toEqual([[1500, 4000]]);
+  });
+  it("lee las claves nuevas del ciclocomputador y separa asistente de subidas y perfil de altura", () => {
+    const g = [acc("gps", 200, { battery_hours: { max: 40 }, climb_profile: true, elevation_graph: true, maps: true }), acc("gps", 200, { battery: { hours: { max: 10 } } })];
+    const r = recomendar(g, { tipos: ["gps"], uso: "rutas", nivel: "apano", prioridades: ["bateria"] });
+    expect(r.modo === "uno" && r.lista[0].porque).toEqual(expect.arrayContaining(["hasta 40 h de batería", "perfil de altura de la ruta"]));
   });
 });
 

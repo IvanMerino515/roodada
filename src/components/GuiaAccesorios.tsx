@@ -1,31 +1,35 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { TarjetaAccesorio } from "./TarjetaAccesorio";
-import { eur } from "@/lib/format";
+import { eurExacto } from "@/lib/format";
 import type { Accesorio, TipoAcc } from "@/lib/accesorios/tipos";
 import {
-  LLEVAS, PRIORIDADES, TIPOS, pasos, prioridadesPara, quedan, recomendar, textosPara, tramos,
-  type Llevas, type Nivel, type Prioridad, type Puntuado, type RespuestasAcc, type Uso,
+  ENERGIAS, LLEVAS, PRIORIDADES, TIPOS, alternar, pasos, prioridadesPara, quedan, recomendar, textosPara, tramos,
+  type Energia, type Llevas, type Nivel, type Paso, type Puntuado, type RespuestasAcc, type Uso,
 } from "@/lib/accesorios/recomendar";
+import { MAX_COMPARAR, RUTA_GPS, rutaLuces } from "@/lib/productos/posiciones";
 
-type Paso = ReturnType<typeof pasos>[number];
 const TITULOS_LUZ: Partial<Record<Paso, string>> = { nivel: "¿Qué esperas de tu luz?", uso: "¿Por dónde vas a rodar?" };
 const TITULOS: Record<Paso, string> = {
   tipos: "¿Qué necesitas?",
   nivel: "¿Cómo te llevas con estos cacharros?",
+  energia: "¿De dónde saca la luz la energía?",
   presupuesto: "¿Cuánto quieres gastar?",
   uso: "¿Para qué lo vas a usar?",
   llevas: "¿Qué llevas ya en el manillar?",
   prioridades: "¿Qué es lo que más te importa?",
 };
+const PLURAL: Record<TipoAcc, string> = { gps: "ciclocomputadores", delantera: "luces delanteras", trasera: "luces traseras", radar: "luces con radar" };
+const COMPARAR: Record<TipoAcc, string> = { gps: RUTA_GPS, delantera: rutaLuces("delantera"), trasera: rutaLuces("trasera"), radar: rutaLuces("trasera") };
 const pad = (i: number) => String(i).padStart(2, "0");
 
 /**
  * Recomendador de accesorios (3-12-2026, propuesta aprobada por Edgar): qué necesita (varios), nivel (sobre estos
- * aparatos), presupuesto, uso, qué lleva ya y prioridades; el nivel decide cuántas preguntas. Resultado: hasta 5, o parejas
- * GPS + radar si busca las dos cosas. Los datos llegan del servidor (getAccesorios).
+ * aparatos), presupuesto, uso, qué lleva ya y prioridades; el nivel decide cuántas preguntas. Resultado: hasta 5, o conjuntos
+ * (uno de cada) si busca varias cosas. Luces sin radar desde el 21-12-2026: sin nivel, y con «¿De dónde saca la energía?». Los datos llegan del servidor (getAccesorios).
  */
 export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
   const [r, setR] = useState<RespuestasAcc>({ tipos: [], prioridades: [] });
@@ -38,7 +42,7 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
   const set = (p: Partial<RespuestasAcc>) => setR((x) => ({ ...x, ...p }));
   const listo =
     (paso === "tipos" && r.tipos.length > 0) || (paso === "nivel" && r.nivel) || (paso === "presupuesto" && r.presupuesto !== undefined) ||
-    (paso === "uso" && r.uso) || (paso === "llevas" && r.llevas) || paso === "prioridades";
+    (paso === "energia" && r.energia) || (paso === "uso" && r.uso) || (paso === "llevas" && r.llevas) || paso === "prioridades";
   const resultado = useMemo(() => (fin ? recomendar(productos, r) : null), [fin, productos, r]);
   const n = quedan(productos, r);
 
@@ -48,21 +52,20 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
         <div className="grid gap-1">
           <span className="eyebrow">Recomendador de accesorios · Resultado</span>
           <h1 id="pregunta" tabIndex={-1} className="text-h1 uppercase">
-            {resultado.modo === "pareja" ? "Tus parejas GPS + radar" : `Tus ${resultado.tipo === "gps" ? "ciclocomputadores" : "luces con radar"}`}
+            {resultado.modo === "conjunto" ? "Tus conjuntos" : `Tus ${PLURAL[resultado.tipo]}`}
           </h1>
           <p className="text-small">
             {resumen(r)}. Puntuamos solo con datos de la ficha oficial de cada marca; lo que una marca no publica no suma ni resta.
           </p>
         </div>
-        {resultado.modo === "pareja" ? (
-          resultado.parejas.length ? (
+        {resultado.modo === "conjunto" ? (
+          resultado.conjuntos.length ? (
             <ol className="grid gap-2 list-none m-0 p-0">
-              {resultado.parejas.map((p, k) => (
-                <li key={`${p.gps.a.id}-${p.radar.a.id}`} className="grid gap-1.5 border border-border bg-white p-2">
-                  <span className="eyebrow num">{pad(k + 1)} · Total {eur(p.total)}</span>
-                  <div className="grid md:grid-cols-2 gap-2">
-                    <Ficha x={p.gps} />
-                    <Ficha x={p.radar} />
+              {resultado.conjuntos.map((c, k) => (
+                <li key={c.items.map((x) => x.a.id).join("-")} className="grid gap-1.5 border border-border bg-white p-2">
+                  <span className="eyebrow num">{pad(k + 1)} · Total {eurExacto(c.total)}</span>
+                  <div className={`grid gap-2 ${c.items.length > 2 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                    {c.items.map((x) => <Ficha key={x.a.id} x={x} />)}
                   </div>
                 </li>
               ))}
@@ -82,10 +85,15 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
         ) : (
           <Vacio />
         )}
-        <p>
+        <p className="flex flex-wrap gap-1.5">
           <button type="button" className="btn" onClick={() => setFin(false)}>
             <span aria-hidden="true">←</span> Cambiar respuestas
           </button>
+          {resultado.modo === "uno" && resultado.lista.length > 1 && (
+            <Link href={COMPARAR[resultado.tipo] + resultado.lista.slice(0, MAX_COMPARAR).map((x) => x.a.slug).join(",")} className="btn">
+              Comparar los {Math.min(MAX_COMPARAR, resultado.lista.length)} primeros <span aria-hidden="true">→</span>
+            </Link>
+          )}
         </p>
       </section>
     );
@@ -116,13 +124,12 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
         </legend>
 
         {paso === "tipos" && (
-          <Filas nota="Puedes marcar varias: si eliges GPS y radar, te enseñamos parejas que funcionan juntas.">
+          <Filas nota="Puedes marcar varias: te enseñamos conjuntos con una de cada, dentro de tu presupuesto. La trasera, con radar o sin él.">
             {(Object.keys(TIPOS) as TipoAcc[]).map((t, k) => (
               <Fila key={t} n={k + 1} sel={r.tipos.includes(t)} titulo={TIPOS[t].label} hint={TIPOS[t].hint}
-                onClick={() => set({ tipos: r.tipos.includes(t) ? r.tipos.filter((x) => x !== t) : [...r.tipos, t], presupuesto: undefined })} />
+                onClick={() => set({ tipos: alternar(r.tipos, t), presupuesto: undefined, prioridades: [] })} />
             ))}
-            <Fila n={3} sel={false} titulo="Luz sin radar" hint="Pronto" disabled onClick={() => {}} />
-            <Fila n={4} sel={false} titulo="Rodillo" hint="Pronto" disabled onClick={() => {}} />
+            <Fila n={5} sel={false} titulo="Rodillo" hint="Pronto" disabled onClick={() => {}} />
           </Filas>
         )}
         {paso === "nivel" && (
@@ -133,8 +140,15 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
             ))}
           </Filas>
         )}
+        {paso === "energia" && (
+          <Filas nota="Si no lo tienes claro, elige la primera.">
+            {(Object.keys(ENERGIAS) as Energia[]).map((k, j) => (
+              <Fila key={k} n={j + 1} sel={r.energia === k} titulo={ENERGIAS[k].label} hint={ENERGIAS[k].hint} onClick={() => set({ energia: k })} />
+            ))}
+          </Filas>
+        )}
         {paso === "presupuesto" && (
-          <Filas nota={r.tipos.length > 1 ? "Para las dos cosas juntas." : undefined}>
+          <Filas nota={r.tipos.length > 1 ? "Para todo junto." : undefined}>
             {tramos(r.tipos).map((t, j) => (
               <Fila key={String(t)} n={j + 1} sel={r.presupuesto === t} titulo={t ? `Hasta ${t.toLocaleString("es-ES", { useGrouping: "always" })} €` : "Sin límite"}
                 onClick={() => set({ presupuesto: t })} />
@@ -192,7 +206,7 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
 function resumen(r: RespuestasAcc) {
   const t = r.tipos.map((x) => TIPOS[x].label.toLowerCase()).join(" + ");
   const p = r.presupuesto ? `hasta ${r.presupuesto.toLocaleString("es-ES", { useGrouping: "always" })} €` : "sin límite de precio";
-  return [t, r.uso ? textosPara(r.tipos).usos[r.uso].label.toLowerCase() : null, p, r.llevas && r.llevas !== "nada" ? `llevas ${LLEVAS[r.llevas]}` : null].filter(Boolean).join(" · ");
+  return [t, r.energia && r.energia !== "bateria" && pasos(r).includes("energia") ? (r.energia === "dinamo" ? "con dinamo" : "para e-bike") : null, r.uso ? textosPara(r.tipos).usos[r.uso].label.toLowerCase() : null, p, r.llevas && r.llevas !== "nada" ? `llevas ${LLEVAS[r.llevas]}` : null].filter(Boolean).join(" · ");
 }
 
 function Ficha({ x }: { x: Puntuado }) {

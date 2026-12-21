@@ -113,6 +113,6 @@ Boceto aprobado por Edgar: `docs/mockups/luces/mockup_comparador_luces_v1.html` 
 - **La ganadora de cada fila va en amarillo (`bg-surface`) y con ●** (Edgar, 20-12). Es una excepción a «amarillo = lo editorial» y solo está en este comparador, no en el de bicis.
 - El ● solo entre luces con la misma alimentación (batería, dinamo, e-bike). No ganan los lúmenes estimados ni el precio de un paquete de varias unidades.
 - Mismas filas que la ficha. «No publicado» (en rosa) si otra sí lo tiene; «No aplica» en batería y carga si va con dinamo o e-bike. «Conectividad» sale en todas.
-- Selector (`HuecosLuces`): cuatro huecos con foto y un panel con buscador y marca. Edgar descartó la lista desplegable del boceto. La selección vive en la dirección.
+- Selector (`HuecosComparar`, con la tabla en `Comparativa`; comunes con los ciclocomputadores): cuatro huecos con foto y un panel con buscador y marca. Edgar descartó la lista desplegable del boceto. La selección vive en la dirección.
 - Se entra desde la ficha («Comparar con otras luces») y los listados de luces. No se indexa.
 - Pendiente: apuntar su uso (los eventos `comparar_marcar` y `comparativa_abierta` son de bicis; uno nuevo exige cambiar `EVENTOS` y la función SQL).

@@ -63,7 +63,7 @@ export function BienvenidaGuia() {
         </h2>
         <h3 className="eyebrow font-semibold mt-0.5">¿Qué hacemos aquí?</h3>
         <p>
-          Primero nos dices qué necesitas hoy: una bici o un accesorio (ciclocomputador, luz con radar…). Después te hacemos unas
+          Primero nos dices qué necesitas hoy: una bici o un accesorio (ciclocomputador, luces…). Después te hacemos unas
           preguntas según tu nivel de Roodador (lo metido que estés en este mundillo) y te recomendamos lo que mejor te puede encajar.
         </p>
         <p>Para la bici, te preguntaremos:</p>

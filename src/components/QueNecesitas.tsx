@@ -11,7 +11,7 @@ type Que = "bici" | "accesorio";
 /**
  * Recomendador único (propuesta B del lienzo, decisión de Edgar 3-12-2026): primera pregunta «¿Qué necesitas hoy?»
  * con dos puertas, como la propuesta A de la portada. «Una bici» abre el recomendador de bicis de siempre (Guide, sin tocar);
- * «Un accesorio» abre el de accesorios (ciclocomputadores, luces con radar…), en preparación.
+ * «Un accesorio» abre el de accesorios (ciclocomputadores y luces).
  */
 export function QueNecesitas({ bicis, marcas, accesorios }: { bicis: string; marcas: string; accesorios: Accesorio[] }) {
   const [que, setQue] = useState<Que | null>(null);
@@ -58,11 +58,11 @@ export function QueNecesitas({ bicis, marcas, accesorios }: { bicis: string; mar
         <Puerta
           onClick={() => elegir("accesorio")}
           activa={pulsada === "accesorio"}
-          eyebrow="Ciclocomputadores · Luces con radar"
+          eyebrow="Ciclocomputadores · Luces delanteras y traseras"
           nuevo
           titulo="Accesorios"
           subtitulo="¿Voy a Garmin o pruebo Coospo o Magene? Te quitamos las dudas"
-          texto="¿Te lías buscando el mejor ciclocomputador, luz con radar o rodillo? Te hacemos unas preguntas y te decimos cuál es el que mejor te encaja."
+          texto="¿Te lías buscando el mejor ciclocomputador, la mejor luz o un radar? Te hacemos unas preguntas y te decimos cuál es el que mejor te encaja."
           cta="¿Qué accesorio necesitas?"
         />
       </div>

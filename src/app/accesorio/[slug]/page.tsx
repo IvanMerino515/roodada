@@ -11,8 +11,7 @@ import { fotoProducto, TarjetaProducto } from "@/components/TarjetaProducto";
 import { valor } from "@/lib/accesorios/ficha";
 import { FAMILIAS, migas } from "@/lib/productos/familias";
 import { getFichaProducto, getProductos } from "@/lib/productos/load";
-import { posicionDe } from "@/lib/productos/comparar";
-import { rutaComparar } from "@/lib/productos/posiciones";
+import { rutaCompararCon } from "@/lib/productos/comparar";
 import { avisosPrecio, disponible, precioTexto, textoSalida } from "@/lib/productos/precio";
 import { sistemasPropios } from "@/lib/productos/reloj";
 import { descripcionProducto, faqJsonLd, nombreProducto, preguntasProducto, productoJsonLd, tituloProducto } from "@/lib/productos/seo";
@@ -68,7 +67,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
   const propios = p.familia === "reloj" ? sistemasPropios(p.specs) : [];
   const notaModos = typeof p.specs.modes_nota === "string" ? p.specs.modes_nota : null;
   const esLuz = p.familia.startsWith("luz-");
-  const pos = posicionDe(p);
+  const compararCon = rutaCompararCon(p);
   const salida = textoSalida(p);
   const peculiaridad = typeof p.specs.peculiaridad_i === "string" ? p.specs.peculiaridad_i : null;
   const preguntas = preguntasProducto(p, { comprobado: f.comprobado, hermanos: f.hermanos });
@@ -181,9 +180,9 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
                 <span className="text-small">Se abre en otra pestaña. Roodada no vende: te lleva a la tienda.</span>
               </div>
             )}
-            {pos && (
+            {compararCon && (
               <div className="border-t border-border px-2 py-2">
-                <Link href={rutaComparar(pos, [p.slug])} className="btn w-full">Comparar con otras luces <span aria-hidden="true">→</span></Link>
+                <Link href={compararCon} className="btn w-full">Comparar con {esLuz ? "otras luces" : "otros ciclocomputadores"} <span aria-hidden="true">→</span></Link>
               </div>
             )}
           </dl>
@@ -290,7 +289,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
           </ul>
           <p className="text-small">
             <Link href={camino[camino.length - 1].ruta} className="link">Ver todos los {fam.plural.toLowerCase()}</Link>
-            {p.tipo && (
+            {p.familia !== "reloj" && (
               <>
                 {" · "}
                 <Link href="/guia" className="link">¿No sabes cuál? Te lo recomendamos</Link>
