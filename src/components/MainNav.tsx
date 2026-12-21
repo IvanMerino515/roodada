@@ -8,23 +8,24 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../design-system/react";
 import type { Menu } from "@/lib/landings";
 
-type Panel = "bicis" | "marcas" | null;
+type Panel = "bicis" | "accesorios" | "marcas" | null;
 
 const n = (v: number) => v.toLocaleString("es-ES", { useGrouping: "always" });
 
-const DIRECTOS = [
-  { href: "/guia", label: "Recomendador" },
-  { href: "/comparador", label: "Comparador" },
-  { href: "/talla-bicicleta", label: "Tu talla" },
+/** Lo que antes iba suelto en la barra: ahora dentro del panel de Bicis (y abajo en el móvil) */
+const HERRAMIENTAS = [
+  { href: "/talla-bicicleta", label: "Calcula tu talla en cada marca", corto: "Tu talla" },
+  { href: "/comparador", label: "Comparador: todas las bicis con filtros", corto: "Comparador" },
 ] as const;
 
 const cell =
   "eyebrow flex items-center gap-1 h-full px-2 md:px-3 no-underline cursor-pointer hover:bg-accent hover:text-on-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent aria-expanded:bg-accent aria-expanded:text-on-accent";
 
 /**
- * Navegación principal. En escritorio, la barra de celdas con «Catálogo» y «Marcas» que abren un panel a
- * todo el ancho; en móvil, un botón «Menú» con todo en desplegables. Se abre con clic o teclado y se
- * cierra con Esc, al pulsar fuera o al cambiar de página; el foco vuelve al botón.
+ * Navegación principal (menú nuevo, maqueta del 8-12-2026: https://claude.ai/artifact/2N6ca3RUu29Bb8w2irANN2). Tres formas de
+ * llegar: sé qué tipo quiero (Bicis, Accesorios, Marcas: paneles a todo el ancho), no sé qué necesito («Recomiéndame», el único
+ * botón destacado) y leer (Cuaderno). «Accesorios» solo sale si hay alguno publicado. En móvil, un botón «Menú» con todo en
+ * desplegables. Se abre con clic o teclado y se cierra con Esc, al pulsar fuera o al cambiar de página; el foco vuelve al botón.
  */
 export function MainNav({ menu }: { menu: Menu | null }) {
   const path = usePathname();
@@ -32,6 +33,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
   const [movil, setMovil] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const acc = menu?.accesorios ?? [];
 
   // Al cambiar de página, todo cerrado
   const [prevPath, setPrevPath] = useState(path);
@@ -69,31 +71,45 @@ export function MainNav({ menu }: { menu: Menu | null }) {
   }
   const en = (href: string) => path === href || path.startsWith(`${href}/`);
 
+  const boton = (p: Exclude<Panel, null>, texto: ReactNode, ruta: string) => (
+    <button type="button" className={cell} aria-expanded={open === p} aria-controls={`panel-${p}`} aria-current={en(ruta) ? "page" : undefined} onClick={(e) => toggle(p, e.currentTarget)}>
+      {texto} <Icon name="chevron-down" size={16} className={`transition-transform duration-200 ease-ds motion-reduce:transition-none ${open === p ? "rotate-180" : ""}`} />
+    </button>
+  );
+
   return (
     <div ref={root} className="flex items-stretch h-full">
       {/* Escritorio */}
       <ul className="hidden lg:flex items-stretch list-none m-0 p-0 h-full">
-        {DIRECTOS.map(({ href, label }) => (
-          <li key={href} className="border-l border-current">
-            <Link href={href} aria-current={en(href) ? "page" : undefined} className={cell}>
-              {label}
-            </Link>
-          </li>
-        ))}
-        {menu && (
+        {menu ? (
           <>
-            <li className="border-l border-current">
-              <button type="button" className={cell} aria-expanded={open === "bicis"} aria-controls="panel-bicis" aria-current={en("/bicis") ? "page" : undefined} onClick={(e) => toggle("bicis", e.currentTarget)}>
-                Catálogo <Icon name="chevron-down" size={16} className={`transition-transform duration-200 ease-ds motion-reduce:transition-none ${open === "bicis" ? "rotate-180" : ""}`} />
-              </button>
-            </li>
-            <li className="border-l border-current">
-              <button type="button" className={cell} aria-expanded={open === "marcas"} aria-controls="panel-marcas" aria-current={en("/marcas") ? "page" : undefined} onClick={(e) => toggle("marcas", e.currentTarget)}>
-                Marcas <Icon name="chevron-down" size={16} className={`transition-transform duration-200 ease-ds motion-reduce:transition-none ${open === "marcas" ? "rotate-180" : ""}`} />
-              </button>
-            </li>
+            <li className="border-l border-current">{boton("bicis", "Bicis", "/bicis")}</li>
+            {acc.length > 0 && (
+              <li className="border-l border-current">
+                {boton("accesorios", <>Accesorios <Nuevo /></>, "/accesorios")}
+              </li>
+            )}
+            <li className="border-l border-current">{boton("marcas", "Marcas", "/marcas")}</li>
+          </>
+        ) : (
+          // Mientras carga el catálogo, enlaces sin panel (mismo sitio y medida)
+          <>
+            <li className="border-l border-current"><Link href="/bicis" className={cell}>Bicis</Link></li>
+            <li className="border-l border-current"><Link href="/marcas" className={cell}>Marcas</Link></li>
           </>
         )}
+        <li className="border-l border-current">
+          <Link href="/cuaderno" aria-current={en("/cuaderno") ? "page" : undefined} className={cell}>Cuaderno</Link>
+        </li>
+        <li className="border-l border-current">
+          <Link
+            href="/guia"
+            aria-current={en("/guia") ? "page" : undefined}
+            className="eyebrow flex items-center gap-1 h-full px-3 no-underline bg-choice text-on-choice hover:bg-accent hover:text-on-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
+          >
+            Recomiéndame <Icon name="arrow-right" size={16} />
+          </Link>
+        </li>
       </ul>
 
       {/* Móvil */}
@@ -111,7 +127,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
       </button>
 
       {menu && open === "bicis" && (
-        <PanelEscritorio id="panel-bicis" titulo="Tipos de bici" todas={{ href: "/bicis", texto: "Todos los tipos" }}>
+        <PanelEscritorio id="panel-bicis" titulo="Bicis por tipo" todas={{ href: "/bicis", texto: "Todos los tipos" }}>
           <div className="grid grid-cols-6 gap-x-3 gap-y-2">
             {menu.tipos.map((t) => (
               <div key={t.path} className="grid gap-1 content-start border-t border-border pt-1">
@@ -128,15 +144,45 @@ export function MainNav({ menu }: { menu: Menu | null }) {
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-1 mt-3">
+          <div className="grid grid-cols-3 gap-1 mt-3">
+            {HERRAMIENTAS.map((h) => (
+              <Link key={h.href} href={h.href} className="bg-white border border-border p-2 font-display text-h4 uppercase no-underline hover:underline">
+                {h.label} <span aria-hidden="true">→</span>
+              </Link>
+            ))}
             <Link href="/guia" className="bg-surface border border-border p-2 grid gap-0.5 no-underline group">
               <span className="eyebrow">¿No sabes cuál?</span>
               <span className="font-display text-h4 uppercase group-hover:underline">Te decimos cuál te encaja <span aria-hidden="true">→</span></span>
             </Link>
-            <Link href="/talla-bicicleta" className="bg-white border border-border p-2 grid gap-0.5 no-underline group">
-              <span className="eyebrow">Calculadora</span>
-              <span className="font-display text-h4 uppercase group-hover:underline">Tu talla en cada marca <span aria-hidden="true">→</span></span>
-            </Link>
+          </div>
+        </PanelEscritorio>
+      )}
+
+      {menu && open === "accesorios" && acc.length > 0 && (
+        <PanelEscritorio id="panel-accesorios" titulo="Accesorios" todas={{ href: "/accesorios", texto: "Todos los accesorios" }}>
+          <div className="grid grid-cols-4 gap-x-3 gap-y-2">
+            {acc.map((g) => (
+              <div key={g.path} className="grid gap-1 content-start border-t border-border pt-1">
+                <Link href={g.path} className="font-display text-h4 uppercase hover:underline">
+                  {g.nombre} <span className="eyebrow num opacity-70">{n(g.n)}</span>
+                </Link>
+                <ul className="grid gap-0.5 list-none m-0 p-0 text-small">
+                  {g.familias.map((f) => (
+                    <li key={f.path}>
+                      <Link href={f.path} className="flex justify-between gap-1 hover:underline">
+                        {f.titulo} <span className="num opacity-60">{n(f.n)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {acc.some((g) => g.path === "/accesorios/luces") && (
+              <Link href="/comparativa/luces" className="bg-surface border border-border p-2 grid gap-0.5 content-start no-underline group">
+                <span className="eyebrow">Comparador de luces</span>
+                <span className="font-display text-h4 uppercase group-hover:underline">Compara luces dato a dato <span aria-hidden="true">→</span></span>
+              </Link>
+            )}
           </div>
         </PanelEscritorio>
       )}
@@ -168,8 +214,8 @@ export function MainNav({ menu }: { menu: Menu | null }) {
       )}
 
       {movil && (
-        <div id="menu-movil" role="dialog" aria-modal="true" aria-label="Menú" className="lg:hidden fixed inset-0 z-50 bg-bg text-text overflow-y-auto llegar">
-          <div className="flex items-stretch justify-between h-8 border-b border-border">
+        <div id="menu-movil" role="dialog" aria-modal="true" aria-label="Menú" className="lg:hidden fixed inset-0 z-50 bg-bg text-text overflow-y-auto llegar flex flex-col">
+          <div className="flex items-stretch justify-between h-8 border-b border-border shrink-0">
             {/* Mismo logo, tamaño y márgenes que la cabecera (SiteHeader): al abrir el menú no debe cambiar */}
             <Link href="/" aria-label="Roodada, inicio" onClick={() => setMovil(false)} className="flex items-center px-2 md:px-4">
               <Image src="/logo.png" alt="" width={128} height={32} className="h-4 w-auto" />
@@ -178,17 +224,13 @@ export function MainNav({ menu }: { menu: Menu | null }) {
               Cerrar <Icon name="close" size={18} />
             </button>
           </div>
+          <Link href="/guia" aria-current={en("/guia") ? "page" : undefined} className="font-display text-h4 uppercase flex items-center justify-between px-2 min-h-8 bg-choice text-on-choice border-b border-border">
+            {acc.length ? "Recomiéndame una bici o un accesorio" : "Recomiéndame una bici"} <Icon name="arrow-right" size={20} />
+          </Link>
           <ul className="list-none m-0 p-0">
-            {DIRECTOS.map(({ href, label }) => (
-              <li key={href} className="border-b border-border">
-                <Link href={href} aria-current={en(href) ? "page" : undefined} className="font-display text-h3 uppercase flex items-center justify-between px-2 min-h-8 aria-[current=page]:bg-accent aria-[current=page]:text-on-accent">
-                  {label} <Icon name="arrow-right" size={20} />
-                </Link>
-              </li>
-            ))}
             {menu && (
               <>
-                <Desplegable titulo="Catálogo">
+                <Desplegable titulo="Bicis">
                   {menu.tipos.map((t) => (
                     <div key={t.path} className="grid gap-0.5 py-1 border-t border-border first:border-t-0">
                       <Link href={t.path} className="font-display text-h4 uppercase">
@@ -205,6 +247,29 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                   ))}
                   <Link href="/bicis" className="btn mt-1">Todos los tipos <Icon name="arrow-right" size={18} /></Link>
                 </Desplegable>
+                {acc.length > 0 && (
+                  <Desplegable titulo={<>Accesorios <Nuevo /></>}>
+                    {acc.map((g) => (
+                      <div key={g.path} className="grid gap-0.5 py-1 border-t border-border first:border-t-0">
+                        <Link href={g.path} className="font-display text-h4 uppercase">
+                          {g.nombre} <span className="eyebrow num opacity-70">{n(g.n)}</span>
+                        </Link>
+                        <ul className="grid list-none m-0 p-0">
+                          {g.familias.map((f) => (
+                            <li key={f.path}>
+                              <Link href={f.path} className="flex justify-between gap-1 py-1 border-b border-border">
+                                {f.titulo} <span className="num opacity-60">{n(f.n)}</span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    {acc.some((g) => g.path === "/accesorios/luces") && (
+                      <Link href="/comparativa/luces" className="btn mt-1">Compara luces <Icon name="arrow-right" size={18} /></Link>
+                    )}
+                  </Desplegable>
+                )}
                 <Desplegable titulo="Marcas">
                   <ul className="columns-2 gap-2 list-none m-0 p-0">
                     {menu.marcas.map((m) => (
@@ -218,7 +283,19 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                 </Desplegable>
               </>
             )}
+            <li className="border-b border-border">
+              <Link href="/cuaderno" aria-current={en("/cuaderno") ? "page" : undefined} className="font-display text-h3 uppercase flex items-center justify-between px-2 min-h-8 aria-[current=page]:bg-accent aria-[current=page]:text-on-accent">
+                Cuaderno de ruta <Icon name="arrow-right" size={20} />
+              </Link>
+            </li>
           </ul>
+          <div className="mt-auto grid grid-cols-2 border-t border-border">
+            {HERRAMIENTAS.map((h, i) => (
+              <Link key={h.href} href={h.href} aria-current={en(h.href) ? "page" : undefined} className={`eyebrow flex items-center px-2 min-h-8 no-underline aria-[current=page]:bg-accent aria-[current=page]:text-on-accent ${i ? "" : "border-r border-border"}`}>
+                {h.corto}
+              </Link>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -243,14 +320,19 @@ function PanelEscritorio({ id, titulo, todas, children }: { id: string; titulo: 
 }
 
 /** Sección plegable del menú del móvil */
-function Desplegable({ titulo, children }: { titulo: string; children: ReactNode }) {
+function Desplegable({ titulo, children }: { titulo: ReactNode; children: ReactNode }) {
   const [abierto, setAbierto] = useState(false);
   return (
     <li className="border-b border-border">
       <button type="button" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)} className="w-full font-display text-h3 uppercase flex items-center justify-between px-2 min-h-8 cursor-pointer">
-        {titulo} <Icon name={abierto ? "minus" : "plus"} size={20} />
+        <span className="flex items-center gap-1">{titulo}</span> <Icon name={abierto ? "minus" : "plus"} size={20} />
       </button>
       {abierto && <div className="px-2 pb-2 grid gap-1 llegar">{children}</div>}
     </li>
   );
+}
+
+/** Etiqueta «Nuevo» de Accesorios (maqueta: verde con texto blanco) */
+function Nuevo() {
+  return <span className="eyebrow bg-success text-on-accent px-0.5 leading-tight">Nuevo</span>;
 }

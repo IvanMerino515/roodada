@@ -296,3 +296,13 @@ describe("SEO", () => {
     expect(preguntasProducto(producto({ precio: null, origen: "sin_precio" }), { comprobado: null, hermanos: [] })).toEqual([]);
   });
 });
+
+describe("menuAccesorios", () => {
+  it("agrupa por luces y electrónica, sin familias ni grupos vacíos", async () => {
+    const { menuAccesorios } = await import("../productos/familias");
+    expect(menuAccesorios([])).toEqual([]);
+    const m = menuAccesorios([{ familia: "luz-radar" }, { familia: "luz-radar" }, { familia: "reloj" }]);
+    expect(m.map((g) => [g.nombre, g.n])).toEqual([["Luces", 2], ["Electrónica", 1]]);
+    expect(m[0].familias).toEqual([{ titulo: "Luces con radar", path: "/accesorios/luces/con-radar", n: 2 }]);
+  });
+});

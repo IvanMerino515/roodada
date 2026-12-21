@@ -105,3 +105,14 @@ export function listadoDe(ruta: string[]): Listado | null {
 
 /** Todas las rutas de listado, para generateStaticParams y el sitemap */
 export const RUTAS_LISTADO: string[][] = [[], ...Object.values(GRUPOS).map((g) => g.ruta), ...FAMILIAS_ORDEN.map((f) => FAMILIAS[f].ruta)];
+
+/** Menú de accesorios (cabecera): por grupo, sus familias con cuántos productos hay. Sin productos, vacío (no se enseña). */
+export function menuAccesorios(productos: { familia: Familia }[]) {
+  const n = (f: Familia) => productos.filter((p) => p.familia === f).length;
+  return (Object.keys(GRUPOS) as Grupo[])
+    .map((g) => {
+      const familias = FAMILIAS_ORDEN.filter((f) => FAMILIAS[f].grupo === g && n(f) > 0).map((f) => ({ titulo: FAMILIAS[f].plural, path: rutaFamilia(f), n: n(f) }));
+      return { nombre: GRUPOS[g].nombre, path: rutaGrupo(g), n: familias.reduce((a, f) => a + f.n, 0), familias };
+    })
+    .filter((g) => g.n > 0);
+}

@@ -309,7 +309,10 @@ export function preguntasMarca(marca: string, r: Resumen, porTipo: [Category, nu
 export type Menu = {
   tipos: { titulo: string; path: string; n: number; subs: { titulo: string; path: string; n: number }[] }[];
   marcas: { nombre: string; slug: string; n: number }[];
+  /** Accesorios publicados por grupo (luces, electrónica); vacío mientras no haya ninguno: el menú no los enseña */
+  accesorios: MenuAccesorios;
 };
+export type MenuAccesorios = { nombre: string; path: string; n: number; familias: { titulo: string; path: string; n: number }[] }[];
 
 /** «Bicis de carretera de competición» → «Competición»; «Bicis de montaña eléctricas» → «Montaña» */
 const corto = (titulo: string) =>
@@ -319,7 +322,7 @@ const corto = (titulo: string) =>
     .replace(/ eléctricas$/, "")
     .replace(/^./, (c) => c.toUpperCase());
 
-export function buildMenu(bikes: Bike[]): Menu {
+export function buildMenu(bikes: Bike[], accesorios: MenuAccesorios = []): Menu {
   const sale = aLaVenta(bikes);
   const landings = allLandings(bikes);
   const n = (l: Landing) => sale.filter(l.filtro).length;
@@ -342,7 +345,7 @@ export function buildMenu(bikes: Bike[]): Menu {
     by.set(b.brandSlug, cur);
   }
   const marcas = [...by.values()].filter((m) => m.n >= MIN_BICIS).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  return { tipos, marcas };
+  return { tipos, marcas, accesorios };
 }
 
 /** Preguntas de una página de precio: qué comprar por ese dinero, qué grupo llevan y cuánto pesan */

@@ -12,6 +12,8 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { getCatalog } from "@/lib/catalog/load";
 import { HAY_OPCIONALES } from "@/lib/consentimiento";
 import { buildMenu } from "@/lib/landings";
+import { menuAccesorios } from "@/lib/productos/familias";
+import { getProductos } from "@/lib/productos/load";
 import { MODO_PRUEBA } from "@/lib/site";
 import "./globals.css";
 
@@ -102,5 +104,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 }
 
 async function HeaderWithMenu() {
-  return <SiteHeader menu={buildMenu(await getCatalog({ sizes: false }))} />;
+  const [bicis, productos] = await Promise.all([getCatalog({ sizes: false }), getProductos().catch(() => [])]);
+  return <SiteHeader menu={buildMenu(bicis, menuAccesorios(productos))} />;
 }
