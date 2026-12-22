@@ -4,7 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { Familia } from "../productos/familias";
 import { getProductos } from "../productos/load";
 import { comoAccesorio } from "../productos/specs";
-import { SPECS_GUIA } from "./recomendar";
+import { specsGuia } from "./recomendar";
 import type { Accesorio, TipoAcc } from "./tipos";
 
 const TIPO: Partial<Record<Familia, TipoAcc>> = { ciclocomputador: "gps", "luz-delantera": "delantera", "luz-trasera": "trasera", "luz-radar": "radar" };
@@ -20,6 +20,6 @@ export async function getAccesorios(): Promise<Accesorio[]> {
   return (await getProductos()).flatMap((p) => {
     const tipo = TIPO[p.familia];
     if (!tipo || p.enStock === false) return [];
-    return [{ ...comoAccesorio(p), tipo, specs: Object.fromEntries(SPECS_GUIA.filter((k) => p.specs[k] != null).map((k) => [k, p.specs[k]])) }];
+    return [{ ...comoAccesorio(p), tipo, specs: specsGuia(p.specs) }];
   });
 }

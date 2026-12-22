@@ -1,10 +1,12 @@
-// Comparador de accesorios: luces (20-12-2026) y ciclocomputadores (21-12-2026, tickets T8-T10 y T13). Bocetos en docs/mockups/
+// Comparador de accesorios: luces (20-12-2026), ciclocomputadores (21-12-2026, tickets T8-T10 y T13) y relojes (22-12-2026, M2). Bocetos en docs/mockups/
 // del repo de datos. Reglas de Edgar: las mismas filas que la ficha; «No publicado» si otro sí tiene el dato; el que gana, con ●
 // y en amarillo, y solo entre los del mismo tipo (`tipoDe`). Funciones puras.
 import { explica, nombres, sino, sub, type Apartado } from "../accesorios/ficha";
 import { energiaDe } from "../accesorios/recomendar";
-import { MAX_COMPARAR, POSICIONES, RUTA_GPS, rutaLuces, type Posicion } from "./posiciones";
+import { MAX_COMPARAR, POSICIONES, RUTA_GPS, RUTA_RELOJES, rutaLuces, type Posicion } from "./posiciones";
 import { avisosPrecio, disponible, precioTexto } from "./precio";
+import type { Familia } from "./familias";
+import { horasReloj } from "./reloj";
 import { apartadosCompletos, explicaConectividad } from "./specs";
 import type { Producto } from "./tipos";
 
@@ -18,24 +20,24 @@ export function seleccion(tipo: string | undefined, slugs: string[], todos: Prod
   return { pos, luces: xs.filter((p) => posicionDe(p) === pos).slice(0, MAX_COMPARAR) };
 }
 
-/** Lo mismo para los ciclocomputadores: con y sin GPS se pueden mezclar (boceto aprobado) */
-export const seleccionGps = (slugs: string[], todos: Producto[]): Producto[] =>
-  [...new Set(slugs)].flatMap((s) => todos.find((p) => p.slug === s && p.familia === "ciclocomputador") ?? []).slice(0, MAX_COMPARAR);
+/** Lo mismo para ciclocomputadores y relojes: con y sin GPS se pueden mezclar (bocetos aprobados) */
+export const seleccionDe = (familia: Familia, slugs: string[], todos: Producto[]): Producto[] =>
+  [...new Set(slugs)].flatMap((s) => todos.find((p) => p.slug === s && p.familia === familia) ?? []).slice(0, MAX_COMPARAR);
 
-/** Dirección del comparador con este producto ya puesto; null si su familia aún no tiene comparador */
+/** Dirección del comparador con este producto ya puesto; null si no se puede comparar */
 export function rutaCompararCon(p: Producto): string | null {
   const pos = posicionDe(p);
-  return pos ? rutaLuces(pos) + p.slug : p.familia === "ciclocomputador" ? RUTA_GPS + p.slug : null;
+  return pos ? rutaLuces(pos) + p.slug : p.familia === "ciclocomputador" ? RUTA_GPS + p.slug : p.familia === "reloj" ? RUTA_RELOJES + p.slug : null;
 }
 
 const alimentacion = (p: Producto) => energiaDe(p.specs);
 
-/** Solo compiten entre sí los del mismo tipo: luces con la misma alimentación, ciclocomputadores con el mismo posicionamiento */
-export const tipoDe = (p: Producto): string => (p.familia === "ciclocomputador" ? String(p.specs.positioning_type ?? "gps") : alimentacion(p));
+/** Solo compiten entre sí los del mismo tipo: luces con la misma alimentación, ciclocomputadores y relojes con el mismo posicionamiento */
+export const tipoDe = (p: Producto): string => (p.familia.startsWith("luz-") ? alimentacion(p) : String(p.specs.positioning_type ?? "gps"));
 
 /** Etiqueta en la cabecera del que no es del tipo corriente */
 export const etiquetaDe = (p: Producto): string | null =>
-  ({ dinamo: "Dinamo", "e-bike": "Para e-bike", magnetico: "Magnético · sin GPS", sensor_inalambrico: "Sin GPS" })[tipoDe(p)] ?? null;
+  ({ dinamo: "Dinamo", "e-bike": "Para e-bike", magnetico: "Magnético · sin GPS", sensor_inalambrico: "Sin GPS", sin_gps: "Sin GPS" })[tipoDe(p)] ?? null;
 
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 
@@ -48,7 +50,19 @@ function autonomia(v: unknown): number | null {
 }
 
 /** Lo que se puede medir. Gana el mayor, menos en precio y peso. Sin cifra (null) no compite */
-const MEDIDAS: Record<string, (p: Producto) => number | null> = {
+/**
+ * Horas de una carga completa. Las marcas lo escriben de mil formas («2:30 hrs», «2-4 h», «3 h con adaptador; 5 h con
+ * ordenador»): si hay varios cargadores, el más rápido; si es un margen, lo más largo. Una carga parcial («80 % en…») no vale
+ */
+export function horasDeCarga(v: unknown): number | null {
+  if (typeof v !== "string" || v.includes("%")) return null;
+  const t = v.replace(/(?!^)[(（].*?[)）]/g, " ").replace(/(\d),(\d)/g, "$1.$2").replace(/[\d.]+\s*-\s*(?=[\d.]+\s*(h|min))/gi, "");
+  const hs = [...t.matchAll(/(\d+):(\d\d)\s*h|(\d+(?:\.\d+)?)\s*h(?:oras|rs)?(?:\s*(\d+)\s*min)?|(\d+)\s*min/gi)]
+    .map(([, h, m, H, M, soloMin]) => (h ? +h + +m / 60 : H ? +H + +(M ?? 0) / 60 : +soloMin / 60)).filter((x) => x > 0);
+  return hs.length ? Math.min(...hs) : null;
+}
+
+export const MEDIDAS: Record<string, (p: Producto) => number | null> = {
   // El precio de un paquete de varias unidades no se puede comparar con el de una
   Precio: (p) => ((n(p.specs.unidades) ?? 1) > 1 ? null : p.precio),
   Peso: (p) => p.peso,
@@ -63,15 +77,22 @@ const MEDIDAS: Record<string, (p: Producto) => number | null> = {
   "Vehículos a la vez": (p) => n(p.specs.radar_targets_max),
   "Autonomía": (p) => autonomia(p.specs.battery_hours ?? sub(p.specs.battery, "hours")),
   "Batería": (p) => n(p.specs.battery_mah),
+  "Tiempo de carga": (p) => horasDeCarga(p.specs.charge_time_text),
   // Ciclocomputadores (T9)
-  Capacidad: (p) => n(p.specs.battery_mah),
+  // En los relojes no compite: no está en las reglas aprobadas y lo que importa son las horas
+  Capacidad: (p) => (p.familia === "reloj" ? null : n(p.specs.battery_mah)),
   "Garantía": (p) => n(p.specs.warranty_years),
   "Tamaño": (p) => n(p.specs.screen_size_in ?? sub(p.specs.screen, "size_in")),
   "Campos por página": (p) => n(p.specs.data_fields_per_page),
   Memoria: (p) => n(p.specs.storage_gb),
   RAM: (p) => n(p.specs.ram_gb),
+  // Relojes: cada modo de batería compite por separado
+  "Modo reloj": (p) => n(horasReloj(p.specs)),
+  "Con GPS": (p) => n(p.specs.battery_hours_gps),
+  "Ahorro de energía": (p) => n(p.specs.battery_hours_saver),
+  ATM: (p) => n(p.specs.water_rating_atm),
 };
-const GANA_MENOR = new Set(["Precio", "Peso"]);
+const GANA_MENOR = new Set(["Precio", "Peso", "Tiempo de carga"]);
 
 /** valor null: «No publicado», o `noAplica` si el producto no puede tener ese dato */
 export type Celda = { valor: string | null; info?: string; noAplica?: string; gana: boolean };
@@ -83,20 +104,42 @@ function noAplica(label: string, titulo: string, p: Producto): string | undefine
     // La duración de la pila la da la marca en años: está en el ⓘ de «Tipo»
     return p.specs.battery_kind === "pila" && titulo === "Batería" ? "No aplica: va con pila" : undefined;
   }
+  if (p.familia === "reloj") {
+    if (p.specs.has_gps === false && (label.startsWith("Con GPS") || label === "Satélites")) return "Sin GPS";
+    // Una pulsera (vívosmart) se elige por la talla de la correa
+    return label === "Diámetro de la esfera" && p.talla && !/mm/.test(p.talla) ? "No aplica: va por talla de correa" : undefined;
+  }
   if (titulo === "Radar" && p.specs.radar !== true) return "Sin radar";
   const al = alimentacion(p);
   if (al !== "bateria" && (titulo === "Batería" || label === "Tipo de carga")) return al === "dinamo" ? "No aplica: va con dinamo" : "No aplica: va con la batería de la e-bike";
 }
 
+const compra = (p: Producto): Apartado["filas"] => [
+  { label: "Precio", valor: p.precio === null ? null : precioTexto(p), info: avisosPrecio(p).join(" ") || undefined },
+  { label: "Disponible", valor: disponible(p) },
+];
+
+/**
+ * Relojes: el precio, lo primero (Edgar, 22-12-2026), y justo debajo el diámetro de la esfera (cada tamaño tiene su precio). Los nombres de
+ * los sistemas de cada marca no van con el dato: salen aparte, en «Además este dispositivo tiene…», y no compiten.
+ */
+function apartadosReloj(p: Producto): Apartado[] {
+  const esfera = (f: { label: string }) => f.label === "Diámetro de la esfera" || f.label === "Talla de la correa";
+  return apartadosCompletos(p).map((g) => {
+    if (g.titulo === "General") return { ...g, filas: [compra(p)[0], ...g.filas.filter(esfera), compra(p)[1], ...g.filas.filter((f) => !esfera(f))] };
+    return { ...g, filas: g.filas.map((f) => (g.titulo === "Recuperación" || f.label.startsWith("Asistente de subidas") ? { ...f, valor: f.valor && sinNombre(f.valor) } : f)) };
+  });
+}
+
+/** «Sí · ClimbPro» o «Sí (Garmin Pay)» → «Sí»: el nombre que le pone cada marca no es una diferencia */
+const sinNombre = (v: string) => v.replace(/^Sí (·|\().*$/, "Sí");
+
 /** Los apartados de la ficha, con precio y disponibilidad delante y lo que solo sale al comparar */
 function apartadosDe(p: Producto): Apartado[] {
+  if (p.familia === "reloj") return apartadosReloj(p);
   const conectividad = { label: "Conectividad", valor: nombres(p.specs.connectivity), info: explicaConectividad(p.specs.connectivity) };
   return apartadosCompletos(p).map((g) => {
-    if (g.titulo === "General") return { ...g, filas: [
-      { label: "Precio", valor: p.precio === null ? null : precioTexto(p), info: avisosPrecio(p).join(" ") || undefined },
-      { label: "Disponible", valor: disponible(p) },
-      ...g.filas,
-    ] };
+    if (g.titulo === "General") return { ...g, filas: [...compra(p), ...g.filas] };
     if (p.familia === "ciclocomputador") return g.titulo !== "Navegación" ? g : { ...g, filas: [...g.filas, {
       // T13: solo en el comparador
       label: "Avisos de cruces de senderos", valor: sino(p.specs.trail_junction_alerts),
@@ -130,7 +173,7 @@ export function comparar(ps: Producto[]): { titulo: string; filas: FilaComparada
       }
       const celdas = xs.map((x, i): Celda =>
         x.valor !== null ? { valor: x.valor, info: x.info, gana: ganan.has(i) } : { valor: null, noAplica: noAplica(label, titulo, ps[i]), gana: false });
-      return { label, celdas, cambia: new Set(celdas.map((c) => sinOrden(c.valor ?? c.noAplica ?? ""))).size > 1 };
+      return { label, celdas, cambia: new Set(celdas.map((c) => sinOrden(sinNombre(c.valor ?? c.noAplica ?? "")))).size > 1 };
     }).filter((x) => x.celdas.some((c) => c.valor !== null)),
   })).filter((g) => g.filas.length > 0);
 }

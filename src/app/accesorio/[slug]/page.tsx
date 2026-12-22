@@ -18,17 +18,20 @@ import { descripcionProducto, faqJsonLd, nombreProducto, preguntasProducto, prod
 import { apartados, avisos, tablaModos, versiones, vistazo } from "@/lib/productos/specs";
 import { breadcrumbJsonLd } from "@/lib/seo";
 
-// Todas las páginas se generan con sus slugs (generateStaticParams) y salen de caché: esperar a `params` fuera de
-// <Suspense> no retrasa nada, así que la ruta puede bloquear (como el Cuaderno)
+// Las fichas salen de caché, así que la ruta puede bloquear esperando a `params` fuera de <Suspense> (como el Cuaderno)
 export const instant = false;
 
 /** ⓘ de la «Descripción» de las luces (Edgar, 11-12-2026): de dónde salen el texto y las viñetas */
 const ORIGEN_DESCRIPCION = "Datos sacados del fabricante o de la información proporcionada por el fabricante.";
 
 // Con cacheComponents la ruta necesita sus slugs al compilar; sin productos publicados, uno de relleno (sale «no encontrado»)
+// Como en las fichas de bici: al compilar, solo unas pocas; el resto, en la primera visita. Con las 840 publicadas
+// (22-12-2026) el build moría con «RangeError: Invalid string length».
+const FICHAS_EN_BUILD = 100;
+
 export async function generateStaticParams() {
-  const xs = await getProductos().catch(() => []);
-  return xs.length ? xs.map((x) => ({ slug: x.slug })) : [{ slug: "sin-productos" }];
+  const xs = await getProductos();
+  return xs.length ? xs.slice(0, FICHAS_EN_BUILD).map((x) => ({ slug: x.slug })) : [{ slug: "sin-productos" }];
 }
 
 export async function generateMetadata({ params }: PageProps<"/accesorio/[slug]">): Promise<Metadata> {
@@ -182,7 +185,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
             )}
             {compararCon && (
               <div className="border-t border-border px-2 py-2">
-                <Link href={compararCon} className="btn w-full">Comparar con {esLuz ? "otras luces" : "otros ciclocomputadores"} <span aria-hidden="true">→</span></Link>
+                <Link href={compararCon} className="btn w-full">Comparar con {esLuz ? "otras luces" : p.familia === "reloj" ? "otros relojes" : "otros ciclocomputadores"} <span aria-hidden="true">→</span></Link>
               </div>
             )}
           </dl>

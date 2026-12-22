@@ -3,95 +3,98 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { TarjetaAccesorio } from "./TarjetaAccesorio";
+import { FotoBici } from "./FotoBici";
+import { fotoProducto } from "./TarjetaProducto";
+import { vistazo } from "@/lib/accesorios/ficha";
 import { eurExacto } from "@/lib/format";
 import type { Accesorio, TipoAcc } from "@/lib/accesorios/tipos";
 import {
-  ENERGIAS, LLEVAS, PRIORIDADES, TIPOS, alternar, pasos, prioridadesPara, quedan, recomendar, textosPara, tramos,
-  type Energia, type Llevas, type Nivel, type Paso, type Puntuado, type RespuestasAcc, type Uso,
+  DONDES, ENERGIAS, LLEVAS, PANTALLAS, PIDE, RATOS, ROODADORES, SALIDAS, TIPOS, alternar, pasos, quedan, recomendar, tramos,
+  type Opcion, type Papel, type Paso, type RespuestasAcc,
 } from "@/lib/accesorios/recomendar";
-import { MAX_COMPARAR, RUTA_GPS, rutaLuces } from "@/lib/productos/posiciones";
+import { RUTA_GPS, rutaLuces } from "@/lib/productos/posiciones";
+import { precioTexto } from "@/lib/productos/precio";
 
-const TITULOS_LUZ: Partial<Record<Paso, string>> = { nivel: "¿Qué esperas de tu luz?", uso: "¿Por dónde vas a rodar?" };
 const TITULOS: Record<Paso, string> = {
   tipos: "¿Qué necesitas?",
-  nivel: "¿Cómo te llevas con estos cacharros?",
+  roodador: "¿Qué tipo de Roodador eres?",
+  pide: "¿Qué le pides al ciclocomputador?",
+  pantalla: "¿Cómo quieres la pantalla?",
+  donde: "¿Por dónde vas a rodar?",
+  rato: "¿Cuánto rato la llevas encendida?",
   energia: "¿De dónde saca la luz la energía?",
-  presupuesto: "¿Cuánto quieres gastar?",
-  uso: "¿Para qué lo vas a usar?",
   llevas: "¿Qué llevas ya en el manillar?",
-  prioridades: "¿Qué es lo que más te importa?",
+  salidas: "¿Cuánto duran tus salidas?",
+  presupuesto: "¿Cuánto quieres gastar?",
 };
-const PLURAL: Record<TipoAcc, string> = { gps: "ciclocomputadores", delantera: "luces delanteras", trasera: "luces traseras", radar: "luces con radar" };
+/** Preguntas de una sola respuesta: sus opciones y el aviso de encima */
+const OPCIONES: Partial<Record<Paso, { opciones: Record<string, { label: string; hint?: string }>; nota?: string }>> = {
+  roodador: { opciones: ROODADORES, nota: "Roodador: bicicletero. Según lo que sepas, te preguntamos y te recomendamos cosas distintas." },
+  pide: { opciones: PIDE },
+  pantalla: { opciones: PANTALLAS },
+  donde: { opciones: DONDES },
+  rato: { opciones: RATOS },
+  energia: { opciones: ENERGIAS, nota: "Si no lo tienes claro, elige la primera." },
+  llevas: { opciones: Object.fromEntries(Object.entries(LLEVAS).map(([k, label]) => [k, { label }])), nota: "El radar avisa en esa pantalla: si puede ser, te lo buscamos de la misma marca." },
+  salidas: { opciones: SALIDAS, nota: "El radar va encendido toda la salida: la batería tiene que aguantar." },
+};
+const PAPELES: Record<Papel, { titulo: string; texto: string }> = {
+  completo: { titulo: "El más completo", texto: "Cumple lo que necesitas y tira a lo mejor de tu presupuesto." },
+  equilibrado: { titulo: "El equilibrado", texto: "Cumple casi lo mismo y cuesta menos." },
+  listo: { titulo: "El listo", texto: "Cumple al menos el 80 % de lo que cumple el primero y cuesta bastante menos. No siempre lo más caro es lo mejor." },
+  otra: { titulo: "Otra opción", texto: "También encaja con lo que has pedido." },
+};
 const COMPARAR: Record<TipoAcc, string> = { gps: RUTA_GPS, delantera: rutaLuces("delantera"), trasera: rutaLuces("trasera"), radar: rutaLuces("trasera") };
 const pad = (i: number) => String(i).padStart(2, "0");
 
 /**
- * Recomendador de accesorios (3-12-2026, propuesta aprobada por Edgar): qué necesita (varios), nivel (sobre estos
- * aparatos), presupuesto, uso, qué lleva ya y prioridades; el nivel decide cuántas preguntas. Resultado: hasta 5, o conjuntos
- * (uno de cada) si busca varias cosas. Luces sin radar desde el 21-12-2026: sin nivel, y con «¿De dónde saca la energía?». Los datos llegan del servidor (getAccesorios).
+ * Recomendador de accesorios (reglas de Edgar, 22-12-2026): el Roodador decide qué se pregunta y qué pesa. Resultado: hasta tres
+ * opciones (completo, equilibrado y listo). Las reglas están en recomendar.ts; los datos llegan del servidor (getAccesorios).
  */
 export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
-  const [r, setR] = useState<RespuestasAcc>({ tipos: [], prioridades: [] });
+  const [bruto, setR] = useState<RespuestasAcc>({ tipos: [] });
   const [i, setI] = useState(0);
   const [fin, setFin] = useState(false);
-  const lista = pasos(r);
-  const { niveles: NIVELES, usos: USOS } = textosPara(r.tipos);
+  const lista = pasos(bruto);
+  // Si al volver atrás una pregunta deja de salir, su respuesta no cuenta
+  const r = useMemo(() => Object.fromEntries(Object.entries(bruto).filter(([k]) => pasos(bruto).includes(k as Paso))) as RespuestasAcc, [bruto]);
   const paso = lista[Math.min(i, lista.length - 1)];
   const ultimo = i >= lista.length - 1;
-  const set = (p: Partial<RespuestasAcc>) => setR((x) => ({ ...x, ...p }));
-  const listo =
-    (paso === "tipos" && r.tipos.length > 0) || (paso === "nivel" && r.nivel) || (paso === "presupuesto" && r.presupuesto !== undefined) ||
-    (paso === "energia" && r.energia) || (paso === "uso" && r.uso) || (paso === "llevas" && r.llevas) || paso === "prioridades";
+  // Cambiar algo de antes puede dejar el presupuesto sin productos: se vuelve a preguntar
+  const set = (p: Partial<RespuestasAcc>) => setR((x) => ({ ...x, presupuesto: undefined, ...p }));
+  const listo = paso === "tipos" ? r.tipos.length > 0 : r[paso] !== undefined;
   const resultado = useMemo(() => (fin ? recomendar(productos, r) : null), [fin, productos, r]);
   const n = quedan(productos, r);
+  const una = OPCIONES[paso];
 
   if (fin && resultado) {
+    const uno = r.tipos.length === 1;
     return (
       <section aria-labelledby="pregunta" className="grid gap-3">
         <div className="grid gap-1">
           <span className="eyebrow">Recomendador de accesorios · Resultado</span>
-          <h1 id="pregunta" tabIndex={-1} className="text-h1 uppercase">
-            {resultado.modo === "conjunto" ? "Tus conjuntos" : `Tus ${PLURAL[resultado.tipo]}`}
-          </h1>
+          <h1 id="pregunta" tabIndex={-1} className="text-h1 uppercase">Lo que te recomendamos</h1>
           <p className="text-small">
             {resumen(r)}. Puntuamos solo con datos de la ficha oficial de cada marca; lo que una marca no publica no suma ni resta.
           </p>
         </div>
-        {resultado.modo === "conjunto" ? (
-          resultado.conjuntos.length ? (
-            <ol className="grid gap-2 list-none m-0 p-0">
-              {resultado.conjuntos.map((c, k) => (
-                <li key={c.items.map((x) => x.a.id).join("-")} className="grid gap-1.5 border border-border bg-white p-2">
-                  <span className="eyebrow num">{pad(k + 1)} · Total {eurExacto(c.total)}</span>
-                  <div className={`grid gap-2 ${c.items.length > 2 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-                    {c.items.map((x) => <Ficha key={x.a.id} x={x} />)}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <Vacio />
-          )
-        ) : resultado.lista.length ? (
-          <ol className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 list-none m-0 p-0">
-            {resultado.lista.map((x, k) => (
-              <li key={x.a.id} className="grid gap-1.5 border border-border bg-white content-start">
-                <span className="eyebrow num px-2 pt-2">{pad(k + 1)}</span>
-                <Ficha x={x} />
-              </li>
-            ))}
+        {resultado.length ? (
+          <ol className="grid gap-2 list-none m-0 p-0">
+            {resultado.map((o, k) => <Propuesta key={o.papel + k} o={o} n={k + 1} />)}
           </ol>
         ) : (
-          <Vacio />
+          <p className="border border-border bg-white p-2">Con estas respuestas no encaja ninguno. Prueba a subir el presupuesto o cambiar alguna respuesta.</p>
+        )}
+        {resultado.length > 0 && resultado.length < 3 && (
+          <p className="text-small">No tenemos más productos que encajen con estas respuestas{r.presupuesto ? ". Si subes el presupuesto, puede que veas más" : ""}.</p>
         )}
         <p className="flex flex-wrap gap-1.5">
           <button type="button" className="btn" onClick={() => setFin(false)}>
             <span aria-hidden="true">←</span> Cambiar respuestas
           </button>
-          {resultado.modo === "uno" && resultado.lista.length > 1 && (
-            <Link href={COMPARAR[resultado.tipo] + resultado.lista.slice(0, MAX_COMPARAR).map((x) => x.a.slug).join(",")} className="btn">
-              Comparar los {Math.min(MAX_COMPARAR, resultado.lista.length)} primeros <span aria-hidden="true">→</span>
+          {uno && resultado.length > 1 && (
+            <Link href={COMPARAR[r.tipos[0]] + resultado.map((o) => o.items[0].a.slug).join(",")} className="btn">
+              Compararlos <span aria-hidden="true">→</span>
             </Link>
           )}
         </p>
@@ -106,7 +109,7 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
           <li key={p} className="border-b border-border">
             <button type="button" disabled={k > i} onClick={() => setI(k)} className="w-full text-left grid grid-cols-[auto_1fr] gap-x-2 px-1 py-1 cursor-pointer disabled:cursor-default disabled:opacity-60 enabled:hover:underline">
               <span className="eyebrow num">{pad(k + 1)}</span>
-              <span className="eyebrow">{(!r.tipos.includes("gps") && TITULOS_LUZ[p]) || TITULOS[p]}</span>
+              <span className="eyebrow">{TITULOS[p]}</span>
             </button>
           </li>
         ))}
@@ -120,65 +123,31 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
 
       <fieldset className="lg:col-span-9 grid gap-3 border-0 p-0 m-0 min-w-0">
         <legend className="p-0 mb-3">
-          <h1 id="pregunta" tabIndex={-1} className="text-h1 uppercase">{(!r.tipos.includes("gps") && TITULOS_LUZ[paso]) || TITULOS[paso]}</h1>
+          <h1 id="pregunta" tabIndex={-1} className="text-h1 uppercase">{TITULOS[paso]}</h1>
         </legend>
 
         {paso === "tipos" && (
           <Filas nota="Puedes marcar varias: te enseñamos conjuntos con una de cada, dentro de tu presupuesto. La trasera, con radar o sin él.">
             {(Object.keys(TIPOS) as TipoAcc[]).map((t, k) => (
               <Fila key={t} n={k + 1} sel={r.tipos.includes(t)} titulo={TIPOS[t].label} hint={TIPOS[t].hint}
-                onClick={() => set({ tipos: alternar(r.tipos, t), presupuesto: undefined, prioridades: [] })} />
+                onClick={() => set({ tipos: alternar(r.tipos, t) })} />
             ))}
             <Fila n={5} sel={false} titulo="Rodillo" hint="Pronto" disabled onClick={() => {}} />
           </Filas>
         )}
-        {paso === "nivel" && (
-          <Filas>
-            {(Object.keys(NIVELES) as Nivel[]).map((k, j) => (
-              <Fila key={k} n={j + 1} sel={r.nivel === k} titulo={NIVELES[k].label} hint={NIVELES[k].hint}
-                onClick={() => set({ nivel: k, prioridades: k === "tope" ? r.prioridades : [] })} />
-            ))}
-          </Filas>
-        )}
-        {paso === "energia" && (
-          <Filas nota="Si no lo tienes claro, elige la primera.">
-            {(Object.keys(ENERGIAS) as Energia[]).map((k, j) => (
-              <Fila key={k} n={j + 1} sel={r.energia === k} titulo={ENERGIAS[k].label} hint={ENERGIAS[k].hint} onClick={() => set({ energia: k })} />
+        {una && (
+          <Filas nota={una.nota}>
+            {Object.entries(una.opciones).map(([k, o], j) => (
+              <Fila key={k} n={j + 1} sel={r[paso] === k} titulo={o.label} hint={o.hint} onClick={() => set({ [paso]: k })} />
             ))}
           </Filas>
         )}
         {paso === "presupuesto" && (
           <Filas nota={r.tipos.length > 1 ? "Para todo junto." : undefined}>
-            {tramos(r.tipos).map((t, j) => (
+            {tramos(productos, r).map((t, j) => (
               <Fila key={String(t)} n={j + 1} sel={r.presupuesto === t} titulo={t ? `Hasta ${t.toLocaleString("es-ES", { useGrouping: "always" })} €` : "Sin límite"}
                 onClick={() => set({ presupuesto: t })} />
             ))}
-          </Filas>
-        )}
-        {paso === "uso" && (
-          <Filas>
-            {(Object.keys(USOS) as Uso[]).map((k, j) => (
-              <Fila key={k} n={j + 1} sel={r.uso === k} titulo={USOS[k].label} hint={USOS[k].hint} onClick={() => set({ uso: k })} />
-            ))}
-          </Filas>
-        )}
-        {paso === "llevas" && (
-          <Filas nota={r.tipos.includes("radar") ? "Así te decimos si el radar avisa en tu pantalla." : "Si ya tienes sensores o reloj de una marca, seguir con ella suma."}>
-            {(Object.keys(LLEVAS) as Llevas[]).map((k, j) => (
-              <Fila key={k} n={j + 1} sel={r.llevas === k} titulo={LLEVAS[k]} onClick={() => set({ llevas: k })} />
-            ))}
-          </Filas>
-        )}
-        {paso === "prioridades" && (
-          <Filas nota="Elige hasta 2 (o ninguna).">
-            {prioridadesPara(r.tipos)
-              .map((k, j) => {
-                const sel = r.prioridades.includes(k);
-                return (
-                  <Fila key={k} n={j + 1} sel={sel} titulo={PRIORIDADES[k]} disabled={!sel && r.prioridades.length >= 2}
-                    onClick={() => set({ prioridades: sel ? r.prioridades.filter((x) => x !== k) : [...r.prioridades, k] })} />
-                );
-              })}
           </Filas>
         )}
 
@@ -204,26 +173,86 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
 }
 
 function resumen(r: RespuestasAcc) {
-  const t = r.tipos.map((x) => TIPOS[x].label.toLowerCase()).join(" + ");
   const p = r.presupuesto ? `hasta ${r.presupuesto.toLocaleString("es-ES", { useGrouping: "always" })} €` : "sin límite de precio";
-  return [t, r.energia && r.energia !== "bateria" && pasos(r).includes("energia") ? (r.energia === "dinamo" ? "con dinamo" : "para e-bike") : null, r.uso ? textosPara(r.tipos).usos[r.uso].label.toLowerCase() : null, p, r.llevas && r.llevas !== "nada" ? `llevas ${LLEVAS[r.llevas]}` : null].filter(Boolean).join(" · ");
+  return [
+    r.tipos.map((x) => TIPOS[x].label.toLowerCase()).join(" + "), r.roodador && ROODADORES[r.roodador].label, r.pide && PIDE[r.pide].label.toLowerCase(), r.donde && DONDES[r.donde].label.toLowerCase(),
+    r.energia === "dinamo" ? "con dinamo" : r.energia === "e-bike" ? "para e-bike" : null, r.llevas && r.llevas !== "nada" ? `llevas ${LLEVAS[r.llevas].replace(/^(Solo|Otra)/, (x) => x.toLowerCase())}` : null, p,
+  ].filter(Boolean).join(" · ");
 }
 
-function Ficha({ x }: { x: Puntuado }) {
+/** Una propuesta, con la misma ficha que las bicis (resultados de la guía): foto, datos y a favor / en contra. La primera, en color */
+function Propuesta({ o, n }: { o: Opcion; n: number }) {
+  const varios = o.items.length > 1;
+  const top = n === 1;
+  const texto = o.extra ? `Cumple lo que necesitas y te deja sitio para algo más: ${TIPOS[o.items[1].a.tipo].label.toLowerCase()} en el mismo total.` : PAPELES[o.papel].texto;
   return (
-    <TarjetaAccesorio a={x.a}>
-      {x.porque.length > 0 && (
-        <ul className="m-0 pl-2 text-small grid gap-0.5">
-          {x.porque.map((t) => <li key={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</li>)}
-        </ul>
-      )}
-    </TarjetaAccesorio>
+    <li>
+      <article aria-labelledby={`propuesta-${n}`} className={`casilla grid lg:grid-cols-12 border border-border ${top ? "bg-choice text-on-choice" : "bg-white"}`}>
+        <div className="lg:col-span-4 grid grid-cols-[auto_minmax(0,1fr)] border-b lg:border-b-0 lg:border-r border-border">
+          <p className="font-display text-h1 num leading-none p-2 border-r border-border" aria-hidden="true">{pad(n)}</p>
+          <div className="bg-white grid grid-flow-col auto-cols-fr items-center gap-1 p-2">
+            {o.items.map(({ a }) => (
+              <Link key={a.id} href={`/accesorio/${a.slug}`} tabIndex={-1} aria-hidden="true">
+                <FotoBici src={fotoProducto(a.foto)} alt="" width={600} height={400} sizes="(min-width: 1024px) 25vw, 80vw" className="product w-full aspect-[3/2] object-contain" />
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 p-2 md:p-3 grid gap-2 content-start border-b lg:border-b-0 lg:border-r border-border">
+          <h2 id={`propuesta-${n}`} className={`eyebrow w-fit px-1 py-0.5 ${top ? "bg-white text-on-choice" : "bg-accent text-on-accent"}`}>{PAPELES[o.papel].titulo}</h2>
+          {o.motivo ? (
+            <div className="grid gap-0.5 text-small">
+              <p className="font-display text-body">Por qué es tu mejor opción</p>
+              <p>{o.motivo}</p>
+            </div>
+          ) : <p className="text-small">{texto}</p>}
+          {o.items.map(({ a }) => (
+            <div key={a.id} className="grid gap-0.5">
+              <h3 className={`font-display uppercase leading-tight ${varios ? "text-h4" : "text-h3"}`}>
+                <span className="block eyebrow normal-case">{a.marca}</span>
+                <Link href={`/accesorio/${a.slug}`} className="no-underline hover:underline">{a.nombre}</Link>
+              </h3>
+              <p className="text-small">{vistazo(a, a.peso).join(" · ")}</p>
+              {varios && <p className="font-display text-h4 num">{precioTexto(a)}</p>}
+            </div>
+          ))}
+          <p className="flex items-baseline justify-between gap-2 border-t border-border pt-1">
+            <span className="font-display text-h3 num">{varios ? eurExacto(o.total) : precioTexto(o.items[0].a)}</span>
+            <span className="text-small">{varios ? "Todo junto" : o.items[0].a.origen === "tienda" ? "En stock" : "Se vende en tiendas"}</span>
+          </p>
+          <div className="grid gap-1">
+            {o.items.map(({ a }, i) => (
+              <Link key={a.id} href={`/accesorio/${a.slug}`} className={`btn w-full ${i ? "" : "btn-solid"}`}>
+                Ver {varios ? a.nombre : "la ficha"} <span aria-hidden="true">→</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 p-2 md:p-3 grid gap-3 content-start text-small">
+          {o.items.filter((x) => x.porque.length > 0).map((x) => <Puntos key={x.a.id} titulo={varios ? `A favor · ${x.a.nombre}` : "A favor"} signo="+" xs={x.porque} />)}
+          {o.pierde.length > 0 && <Puntos titulo="En contra, frente al primero" signo="−" xs={o.pierde} />}
+          {o.aviso && <p className="border-t border-border pt-1">{o.aviso}</p>}
+        </div>
+      </article>
+    </li>
   );
 }
 
-function Vacio() {
-  return <p className="border border-border bg-white p-2">Con estas respuestas no encaja ninguno. Prueba a subir el presupuesto o cambiar alguna respuesta.</p>;
+function Puntos({ titulo, signo, xs }: { titulo: string; signo: string; xs: string[] }) {
+  return (
+    <section>
+      <h3 className="eyebrow mb-1">{titulo}</h3>
+      <ul className="grid gap-1 list-none m-0 p-0">
+        {xs.map((t) => <li key={t} className="grid grid-cols-[auto_1fr] gap-1"><span aria-hidden="true">{signo}</span>{mayus(t)}</li>)}
+      </ul>
+    </section>
+  );
 }
+
+// «iGPSport no publica…» se queda como lo escribe la marca
+const mayus = (t: string) => t.startsWith("iGPSport") ? t : t.charAt(0).toUpperCase() + t.slice(1);
 
 function Filas({ children, nota }: { children: React.ReactNode; nota?: string }) {
   return (

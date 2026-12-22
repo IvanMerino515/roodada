@@ -4,7 +4,9 @@ import { InfoTip } from "./InfoTip";
 import { fotoProducto } from "./TarjetaProducto";
 import { MISSING } from "@/lib/format";
 import { comparar, etiquetaDe, tipoDe, type Celda } from "@/lib/productos/comparar";
+import { cualElegir } from "@/lib/productos/elegir";
 import { aLaVentaProducto, precioTexto, textoSalida } from "@/lib/productos/precio";
+import { sistemasPropios } from "@/lib/productos/reloj";
 import { avisos, tablaModos, vistazo } from "@/lib/productos/specs";
 import type { Producto } from "@/lib/productos/tipos";
 
@@ -29,7 +31,9 @@ function Tabla({ productos }: { productos: Producto[] }) {
   const modos = productos.map(tablaModos);
   const antes = productos.flatMap((p) => avisos(p).map((a) => ({ p, a })));
   const mezcla = new Set(productos.map(tipoDe)).size > 1;
-  const esGps = productos[0].familia === "ciclocomputador";
+  const familia = productos[0].familia;
+  const propios = productos.map((p) => (familia === "reloj" ? sistemasPropios(p.specs) : []));
+  const eleccion = cualElegir(productos);
   const titulo = (t: string) => (
     <tr className="border-t border-border">
       <th scope="colgroup" colSpan={productos.length + 1} className="text-left font-display text-h4 uppercase px-2 pt-3 pb-1">{t}</th>
@@ -44,7 +48,7 @@ function Tabla({ productos }: { productos: Producto[] }) {
       {(antes.length > 0 || mezcla) && (
         <ul className="m-0 px-2 py-1 list-none border border-border bg-white grid gap-0.5 text-small">
           {antes.map(({ p, a }) => <li key={`${p.id}-${a}`}><strong>{p.marca} {p.nombre}:</strong> {a}</li>)}
-          {mezcla && <li>{esGps ? "No son del mismo tipo (con GPS, magnético o de sensor inalámbrico): solo se marca lo mejor entre los del mismo tipo." : "No se alimentan igual: solo se marca lo mejor entre las que se alimentan de la misma forma."}</li>}
+          {mezcla && <li>{familia === "reloj" ? "No todos llevan GPS: solo se marca lo mejor entre los del mismo tipo." : familia === "ciclocomputador" ? "No son del mismo tipo (con GPS, magnético o de sensor inalámbrico): solo se marca lo mejor entre los del mismo tipo." : "No se alimentan igual: solo se marca lo mejor entre las que se alimentan de la misma forma."}</li>}
         </ul>
       )}
       <div className="overflow-x-auto border border-border" tabIndex={0} role="region" aria-label="Comparativa (desliza para verlos todos)">
@@ -87,6 +91,42 @@ function Tabla({ productos }: { productos: Producto[] }) {
                     ) : MISSING}
                   </td>
                 ))}
+              </tr>
+            </tbody>
+          )}
+          {propios.some((x) => x.length > 0) && (
+            <tbody>
+              {titulo("Además este dispositivo tiene…")}
+              <tr className="border-t border-border">
+                <th scope="row" className={`eyebrow text-left font-normal ${CELDA}`}>Sistemas de la marca</th>
+                {propios.map((xs, i) => (
+                  <td key={productos[i].id} className={CELDA}>
+                    {xs.length ? (
+                      <ul className="list-none m-0 p-0 grid gap-0.5">
+                        {xs.map((x) => <li key={x.nombre}><InfoTip text={x.info} label={`Qué es ${x.nombre}`}>{x.nombre}</InfoTip></li>)}
+                      </ul>
+                    ) : "—"}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          )}
+          {eleccion && (
+            <tbody>
+              {titulo("Cuál elegir")}
+              <tr className="border-t border-border bg-white">
+                <th scope="row" className={`eyebrow text-left font-normal ${CELDA}`}>Para quién es</th>
+                {eleccion.map((e, i) => (
+                  <td key={productos[i].id} className={`${CELDA} py-2 ${e.gana ? "bg-surface" : ""}`}>
+                    <strong className="font-display text-body leading-tight block mb-0.5">{e.lema}{e.gana && <span aria-hidden="true"> ●</span>}</strong>
+                    {e.texto}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td colSpan={productos.length + 1} className="px-2 py-1 border-t border-border">
+                  Solo entre los que has elegido, con su precio y lo que publica cada marca. No los hemos probado.
+                </td>
               </tr>
             </tbody>
           )}
