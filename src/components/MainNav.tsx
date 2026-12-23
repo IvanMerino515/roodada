@@ -123,9 +123,6 @@ export function MainNav({ menu }: { menu: Menu | null }) {
       </ul>
 
       {/* Móvil */}
-      <Link href="/buscar" aria-label="Buscar" aria-current={en("/buscar") ? "page" : undefined} className={`lg:hidden border-l border-current ${cell}`}>
-        <Icon name="search" size={18} />
-      </Link>
       <button
         type="button"
         className={`lg:hidden border-l border-current ${cell}`}
