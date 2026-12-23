@@ -85,6 +85,7 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0658/6836", // Moon
       "/s/files/1/0096/7530/9156", // CBK
       "/s/files/1/1076/0968/6358", // Bianchi
+      "/s/files/1/0978/0169/9702", // Withings
     ],
   },
   { host: "cdn.olightstore.es", rutas: ["/image"] }, // Olight España

@@ -11,25 +11,27 @@ import { fotoProducto, TarjetaProducto } from "@/components/TarjetaProducto";
 import { valor } from "@/lib/accesorios/ficha";
 import { FAMILIAS, migas } from "@/lib/productos/familias";
 import { getFichaProducto, getProductos } from "@/lib/productos/load";
-import { posicionDe } from "@/lib/productos/comparar";
-import { rutaComparar } from "@/lib/productos/posiciones";
+import { rutaCompararCon } from "@/lib/productos/comparar";
 import { avisosPrecio, disponible, precioTexto, textoSalida } from "@/lib/productos/precio";
 import { sistemasPropios } from "@/lib/productos/reloj";
 import { descripcionProducto, faqJsonLd, nombreProducto, preguntasProducto, productoJsonLd, tituloProducto } from "@/lib/productos/seo";
 import { apartados, avisos, tablaModos, versiones, vistazo } from "@/lib/productos/specs";
 import { breadcrumbJsonLd } from "@/lib/seo";
 
-// Todas las páginas se generan con sus slugs (generateStaticParams) y salen de caché: esperar a `params` fuera de
-// <Suspense> no retrasa nada, así que la ruta puede bloquear (como el Cuaderno)
+// Las fichas salen de caché, así que la ruta puede bloquear esperando a `params` fuera de <Suspense> (como el Cuaderno)
 export const instant = false;
 
 /** ⓘ de la «Descripción» de las luces (Edgar, 11-12-2026): de dónde salen el texto y las viñetas */
 const ORIGEN_DESCRIPCION = "Datos sacados del fabricante o de la información proporcionada por el fabricante.";
 
 // Con cacheComponents la ruta necesita sus slugs al compilar; sin productos publicados, uno de relleno (sale «no encontrado»)
+// Como en las fichas de bici: al compilar, solo unas pocas; el resto, en la primera visita. Con las 840 publicadas
+// (22-12-2026) el build moría con «RangeError: Invalid string length».
+const FICHAS_EN_BUILD = 100;
+
 export async function generateStaticParams() {
-  const xs = await getProductos().catch(() => []);
-  return xs.length ? xs.map((x) => ({ slug: x.slug })) : [{ slug: "sin-productos" }];
+  const xs = await getProductos();
+  return xs.length ? xs.slice(0, FICHAS_EN_BUILD).map((x) => ({ slug: x.slug })) : [{ slug: "sin-productos" }];
 }
 
 export async function generateMetadata({ params }: PageProps<"/accesorio/[slug]">): Promise<Metadata> {
@@ -68,7 +70,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
   const propios = p.familia === "reloj" ? sistemasPropios(p.specs) : [];
   const notaModos = typeof p.specs.modes_nota === "string" ? p.specs.modes_nota : null;
   const esLuz = p.familia.startsWith("luz-");
-  const pos = posicionDe(p);
+  const compararCon = rutaCompararCon(p);
   const salida = textoSalida(p);
   const peculiaridad = typeof p.specs.peculiaridad_i === "string" ? p.specs.peculiaridad_i : null;
   const preguntas = preguntasProducto(p, { comprobado: f.comprobado, hermanos: f.hermanos });
@@ -181,9 +183,9 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
                 <span className="text-small">Se abre en otra pestaña. Roodada no vende: te lleva a la tienda.</span>
               </div>
             )}
-            {pos && (
+            {compararCon && (
               <div className="border-t border-border px-2 py-2">
-                <Link href={rutaComparar(pos, [p.slug])} className="btn w-full">Comparar con otras luces <span aria-hidden="true">→</span></Link>
+                <Link href={compararCon} className="btn w-full">Comparar con {esLuz ? "otras luces" : p.familia === "reloj" ? "otros relojes" : "otros ciclocomputadores"} <span aria-hidden="true">→</span></Link>
               </div>
             )}
           </dl>
@@ -290,7 +292,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
           </ul>
           <p className="text-small">
             <Link href={camino[camino.length - 1].ruta} className="link">Ver todos los {fam.plural.toLowerCase()}</Link>
-            {p.tipo && (
+            {p.familia !== "reloj" && (
               <>
                 {" · "}
                 <Link href="/guia" className="link">¿No sabes cuál? Te lo recomendamos</Link>

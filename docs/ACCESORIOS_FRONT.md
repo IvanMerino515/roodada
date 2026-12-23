@@ -10,7 +10,7 @@ Actualizado: 7 dic 2026.
   **Todo lo de luces (datos, etiquetas, avisos, marcas especiales): `docs/LUCES_FRONT.md`.**
 - **Ciclocomputadores** (categoría `electronica-ciclocomputadores`).
 - **Relojes** (categoría `electronica-relojes`): todo en `docs/RELOJES_FRONT.md` (⭐ tamaño de esfera bien diferenciado, cada uno con su precio).
-- Hoy `getAccesorios()` (`src/lib/accesorios/load.ts`) **solo trae luces con radar**: hay que abrirlo a las luces sin radar.
+- `getAccesorios()` (`src/lib/accesorios/load.ts`), lo que usa la guía: ciclocomputadores y todas las luces, sacados de `getProductos` (21-12-2026).
 
 ## Precio (un solo criterio de «a la venta» en toda la web: `aLaVenta`)
 
@@ -62,7 +62,31 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
   faltan, las antiguas. Sin dato no hay fila, salvo «Idioma español». En el ⓘ van `specs.notas_campo` y, si no hay nota, la
   diferencia entre web y ficha técnica (`specs_raw.ficha_v2.discrepancias`; manda la ficha técnica). Magnéticos: aviso en «Antes de
   comprar» y «Sin GPS (magnético)» en «De un vistazo». Perfil de altura y asistente de subidas son datos distintos: dos filas, cada una
-  con su ⓘ, y el perfil también en «De un vistazo». `trail_junction_alerts` es solo del comparador. **Comparador (T8-T10): pendiente.**
+  con su ⓘ, y el perfil también en «De un vistazo». `trail_junction_alerts` es solo del comparador. **Comparador (T8-T10 y T13): hecho el 21-12-2026.**
+
+## Guía de accesorios (`/guia` → Accesorios; reglas de Edgar del 22-12-2026)
+
+- Qué recomienda: ciclocomputador, luz delantera, trasera y trasera con radar (las dos traseras se excluyen). «Rodillo», en «Pronto». Relojes, no.
+- Código: `src/lib/accesorios/recomendar.ts` (preguntas, pesos y resultado), `src/components/GuiaAccesorios.tsx` y pruebas en `guiaAccesorios.test.ts`.
+- **Preguntas según el Roodador** (los 4 de bicis). GPS: «¿Qué le pides?» solo a novato y curioso (avanzado y experto quieren mapas: no se pregunta), pantalla y presupuesto. Luz: por dónde vas, energía, cuánto rato (al novato no) y presupuesto. Radar: qué llevas en el manillar (si no busca también GPS), cuánto duran las salidas y presupuesto. Solo salen presupuestos que dan algún resultado.
+- **Resultado en tres**, siempre dentro del presupuesto: el más completo; el equilibrado, más barato y, si cabe, con otro producto (GPS + radar, delantera + trasera, radar + delantera); el listo, con el 80 % o más de lo que cumple el primero y claramente más barato. Dice qué se pierde. Como mucho dos de la misma marca. El experto tira a lo caro y, en GPS, a `tier_interno = avanzado`. Para velocidad, km o cadencia, a igualdad gana el más barato.
+- **GPS y radar, misma marca primero**; otra, solo si ahorra un 20 %, si el radar de la marca no cumple o si no cabe. Siempre con aviso (`AVISO_GARMIN`, `AVISO_MEZCLA`). Igual con el GPS que ya lleva.
+- Una cifra sin publicar vale la media de los demás; con menos de 2/3 de los datos, detrás. En sí o no, lo no publicado no suma y se dice «no consta que tenga…», nunca «sin…».
+- Luces: cuentan los lúmenes de la luz fija y las horas con luz útil (`modes_table`), no los del destello; en radares, las horas con el radar encendido. Mínimo 400 lm en carretera y 800 en caminos.
+- Fuera: luces de casco, sin batería (`alimentacion: "externa"`), radares sin `connectivity`, sin precio y las que la bici no puede alimentar. El pack radar + faro no va con otra delantera. El GPS con sensores en la caja, solo si pide cadencia.
+- **Los pesos son el punto de partida de Claude: Edgar los corrige viendo productos** (`necesidades` y `GASTA`).
+- Al navegador solo van las claves de `SPECS_GUIA` (`specsGuia`): si se usa una nueva, añadirla ahí.
+- **Siempre tres opciones** (Edgar, 22-12: «al menos 3 posibilidades»). Si falta el equilibrado o el listo, se rellena con «Otra opción», aflojando por orden: otra marca que cumpla el 80 %; dos de la misma marca; radar de otra marca aunque no ahorre el 20 % (con aviso, nunca la primera); tres de la misma marca; si busca varias cosas, repetir un producto con otra compañía; y, al final, los que publican pocos datos. Nunca se pasa del presupuesto.
+- **«Por qué es tu mejor opción»** en la primera (`motivoDe`): qué cumple y, frente a cada una de las otras, cuánto cuesta de más o de menos y qué se pierde. Con varios productos compara los totales de lo que pidió, sin el añadido.
+- **Resultados con la misma ficha que las bicis** (Edgar, 22-12: «salían gigantes»): tres columnas, foto, datos y a favor / en contra, y la primera en color. Si hay varios productos, comparten la columna de la foto. Si se cambia la de bicis (`guia/resultados/page.tsx`, `Pick`), cambiar también `Propuesta` en `GuiaAccesorios.tsx`.
+
+## Comparador de ciclocomputadores (21-12-2026): `/comparativa/ciclocomputadores?gps=slug,slug`
+
+- Mockup aprobado el 12-12: `docs/mockups/ciclos/mockup_comparador_ciclos_v1.html` (repo de datos). Reglas en `src/lib/productos/comparar.ts`; selector y tabla, comunes con las luces: `HuecosComparar` y `Comparativa`.
+- Con y sin GPS se pueden mezclar, pero solo gana uno entre los del mismo tipo (`positioning_type`). El magnético lleva su etiqueta y un aviso encima de la tabla.
+- Gana (en amarillo y con ●) el menor precio y peso, y lo mayor en agua, garantía, pantalla, campos por página, autonomía, capacidad, memoria y RAM.
+- «Avisos de cruces de senderos» (`trail_junction_alerts`) solo sale aquí. Con pila, «No aplica» en autonomía y carga; sin GPS, «Sin GPS» en satélites y multibanda.
+- Una lista en otro orden («ANT+, Bluetooth») no cuenta como diferencia.
 - **Listados** `/accesorios`, `/accesorios/luces`, `/accesorios/luces/{delanteras,traseras,con-radar}`, `/accesorios/electronica`,
   `/accesorios/ciclocomputadores`, `/accesorios/relojes-gps`: destino de las migas. Sin productos publicados no se indexan.
 - **Salida** por `/ir/<slug>` como las bicis (clic apuntado, afiliado solo para personas). Solo PVP sin tienda: a la web de la marca.
@@ -70,6 +94,19 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
 - **`data_notes` no se enseña** (lleva notas internas de captura, p. ej. lo de las condiciones de Garmin). Lo que haya que avisar
   en la ficha va como clave propia (`alimentacion`, `availability_note`, `precio_nota_i`…) y sale en «Antes de comprar» o en el ⓘ.
 - `noindex` mientras `is_published = false`; al publicar, la ficha entra sola en el sitemap y se indexa.
+
+## «Cuál elegir» en los tres comparadores (idea de Edgar, 22-12-2026)
+
+- Al final de la tabla, encima de «Tienda»: una caja por producto y, en amarillo, la mejor calidad-precio **entre los elegidos**. Código: `src/lib/productos/elegir.ts`, textos por reglas, sin IA.
+- Sale de las filas del comparador. Nota = criterios de cada familia (`CRITERIOS`, con pesos y topes) entre el precio elevado a 0,35. 
+- **Luces: criterios de Edgar (22-12).** Puntúan lúmenes (3), autonomía (2), agua (1) y tiempo de carga (0,5: tardar más resta un poco), todo entre el precio. En traseras, el radar vale 10: gana casi siempre a una sin radar (99 % de las parejas). Alcance, peso, luz de freno y distancia del radar se cuentan, pero no puntúan. Los números los puso Claude a partir de sus criterios.
+- Los lúmenes se comparan con todas las demás y en lenguaje natural («el doble que», «un 33 % más que»): `relacion`.
+- «Tiempo de carga» también compite en la tabla (●, gana el menor). `horasDeCarga` lee los textos de las marcas; con varios cargadores usa el más rápido.
+- Todos se comparan solo entre los elegidos, también los GPS. **Sin Garmin de referencia** (Edgar, 22-12): lo de «todo se compara con Garmin» era cómo se habla en el mundillo, no una regla.
+- **GPS y relojes: pesos de Claude, sin afinar.** Edgar aún no los tiene cerrados; alinearlos con la guía.
+- Lo no publicado cuenta como la media de los demás y se dice («Garmin lo confirma; Suunto no lo publica»). Con menos del 60 % de los criterios publicados no se puede ganar.
+- No compiten: sin stock, sin precio comparable (paquetes de varias unidades) y los de otro tipo. Con menos de un 3 % de ventaja, «Muy parejos» (o «parejas») y sin ganador.
+- Pendiente antes de publicar accesorios: contarlo en `/transparencia`. Bicis: aparte, y avisando a Merino.
 
 ## Ver en local lo no publicado
 

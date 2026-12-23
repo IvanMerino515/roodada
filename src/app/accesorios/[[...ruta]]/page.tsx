@@ -7,7 +7,7 @@ import { TarjetaProducto } from "@/components/TarjetaProducto";
 import { int } from "@/lib/format";
 import { FAMILIAS, FAMILIAS_ORDEN, GRUPOS, listadoDe, migas, rutaFamilia, rutaGrupo, RUTAS_LISTADO, type Familia, type Listado } from "@/lib/productos/familias";
 import { getProductos } from "@/lib/productos/load";
-import { rutaComparar } from "@/lib/productos/posiciones";
+import { RUTA_GPS, RUTA_RELOJES, rutaLuces } from "@/lib/productos/posiciones";
 import { aLaVentaProducto } from "@/lib/productos/precio";
 import type { Producto } from "@/lib/productos/tipos";
 import { abs, breadcrumbJsonLd } from "@/lib/seo";
@@ -59,6 +59,10 @@ export default async function AccesoriosPage({ params }: PageProps<"/accesorios/
   const fams = familiasDe(l);
   const todos = await getProductos();
   const xs = todos.filter((p) => fams.includes(p.familia)).sort(orden);
+  const comparador = fams.every((f) => f.startsWith("luz-"))
+    ? rutaLuces(l.clase === "familia" && l.familia !== "luz-delantera" ? "trasera" : "delantera")
+    : l.clase === "familia" && l.familia === "ciclocomputador" ? RUTA_GPS
+    : l.clase === "familia" && l.familia === "reloj" ? RUTA_RELOJES : null;
   const marcas = new Set(xs.map((p) => p.marcaSlug)).size;
   const camino = l.clase === "familia" ? migas(l.familia).slice(0, -1) : l.clase === "grupo" ? [{ nombre: "Accesorios", ruta: "/accesorios" }] : [];
 
@@ -98,9 +102,9 @@ export default async function AccesoriosPage({ params }: PageProps<"/accesorios/
             {int(xs.length)} productos · {int(marcas)} marcas
           </p>
         )}
-        {xs.length > 1 && fams.every((f) => f.startsWith("luz-")) && (
+        {xs.length > 1 && comparador && (
           <p>
-            <Link href={rutaComparar(l.clase === "familia" && l.familia !== "luz-delantera" ? "trasera" : "delantera", [])} className="btn">Comparar luces <span aria-hidden="true">→</span></Link>
+            <Link href={comparador} className="btn">Comparar {fams[0] === "ciclocomputador" ? "ciclocomputadores" : fams[0] === "reloj" ? "relojes" : "luces"} <span aria-hidden="true">→</span></Link>
           </p>
         )}
       </header>

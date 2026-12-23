@@ -3,7 +3,7 @@
 import { MISSING } from "../format";
 import { explicacionIP, valorIP } from "../productos/ip";
 import type { Discrepancia } from "../productos/tipos";
-import type { Accesorio, TipoAcc } from "./tipos";
+import type { Accesorio } from "./tipos";
 
 export type S = Record<string, unknown>;
 export type Fila = { label: string; valor: (s: S, a: Accesorio) => string | null; info?: string | ((s: S) => string | null); /** Clave del schema: sus notas y discrepancias van al ⓘ */ campo?: string };
@@ -55,8 +55,11 @@ export const nombres = (v: unknown) => (Array.isArray(v) ? lista(v.map((x) => NO
 
 export const mayuscula = (t: string | null) => t && t.charAt(0).toUpperCase() + t.slice(1);
 
-const horasGps = (s: S) => s.battery_hours ?? sub(s.battery, "hours");
-const esColor = (s: S): boolean | null => {
+export const FALTA_IDIOMA = "No especificado por el fabricante";
+
+/** Horas de un ciclocomputador: clave nueva o antigua */
+export const horasGps = (s: S) => s.battery_hours ?? sub(s.battery, "hours");
+export const esColor = (s: S): boolean | null => {
   if (s.screen_type === "color" || s.screen_type === "monocromo") return s.screen_type === "color";
   const c = sub(s.screen, "color");
   return typeof c === "boolean" ? c : null;
@@ -80,7 +83,7 @@ const DE_RUTA = new Set(["maps", "turn_by_turn", "rerouting", "on_device_routing
 export const explica = (campo: string, si: string, no: string) => (s: S) =>
   s[campo] === true ? si : s[campo] === false ? (s.has_gps === false && DE_RUTA.has(campo) ? SIN_GPS : no) : null;
 
-const FILAS: Record<TipoAcc, { titulo: string; filas: Fila[] }[]> = {
+const FILAS: Record<"gps" | "radar", { titulo: string; filas: Fila[] }[]> = {
   // Ciclocomputadores (mockup de Edgar del 12-12-2026, tickets T1-T13): claves nuevas del schema y, si faltan, las antiguas
   gps: [
     { titulo: "General", filas: [
@@ -170,7 +173,7 @@ const FILAS: Record<TipoAcc, { titulo: string; filas: Fila[] }[]> = {
         // La única fila que sale sin dato (Edgar, 11-12-2026)
         label: "Idioma español",
         campo: "language_es",
-        valor: (s) => sino(s.language_es) ?? "No especificado por el fabricante",
+        valor: (s) => sino(s.language_es) ?? FALTA_IDIOMA,
         info: (s) => (typeof s.language_es === "boolean" ? null : "El fabricante no indica si la interfaz está en español."),
       },
     ] },
@@ -237,7 +240,7 @@ export const rellenar = (grupos: { titulo: string; filas: Fila[] }[], s: S, a: A
   grupos.map((g) => ({ titulo: g.titulo, filas: g.filas.map((f) => { const v = f.valor(s, a); return { label: f.label, valor: v, info: infoDe(f, s, discrepancias, v) }; }) }));
 
 export const apartados = (a: Accesorio, pesoG: number | null, discrepancias: Discrepancia[] = []): Apartado[] =>
-  rellenar(FILAS[a.tipo], { ...a.specs, weight_g: pesoG ?? a.specs.weight_g }, a, discrepancias);
+  rellenar(FILAS[a.tipo === "gps" ? "gps" : "radar"], { ...a.specs, weight_g: pesoG ?? a.specs.weight_g }, a, discrepancias);
 
 /** Filas de un apartado de los ciclocomputadores, para reutilizarlas en los relojes (mismas definiciones y mismos ⓘ) */
 export const filasGps = (titulo: string): Fila[] => FILAS.gps.find((g) => g.titulo === titulo)?.filas ?? [];

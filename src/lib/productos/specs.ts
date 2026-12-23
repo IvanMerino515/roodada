@@ -106,7 +106,7 @@ const BATERIA_LUZ: Fila[] = [
 ];
 
 /** ⓘ de «Conectividad»: qué es ANT+ (Edgar, 11-12-2026) */
-const explicaConectividad = (v: unknown): string | undefined =>
+export const explicaConectividad = (v: unknown): string | undefined =>
   /ant\+/i.test(lista(v) ?? "")
     ? "ANT+ es un protocolo inalámbrico de bajo consumo que usan ciclocomputadores, relojes y sensores deportivos para hablar entre sí (por ejemplo, para mostrar en tu ciclocomputador el aviso del radar). Si tu dispositivo no lo tiene, suele servir Bluetooth."
     : undefined;
@@ -119,18 +119,9 @@ const RADAR: Fila[] = [
   { label: "Conectividad", valor: (s) => nombres(s.connectivity), info: (s) => explicaConectividad(s.connectivity) },
 ];
 
-const labels = (fs: Fila[]) => fs.map((f) => f.label);
-/** Orden de las filas en el comparador de luces (comparar.ts): el de la ficha, con precio y disponibilidad delante */
-export const ORDEN_LUZ: { titulo: string; labels: string[] }[] = [
-  { titulo: "General", labels: ["Precio", "Disponible", ...labels(GENERAL_LUZ)] },
-  { titulo: "Radar", labels: labels(RADAR).filter((l) => l !== "Conectividad") },
-  { titulo: "Luz", labels: [...labels(LUZ), "Conectividad"] },
-  { titulo: "Batería", labels: labels(BATERIA_LUZ) },
-];
-
-const comoAccesorio = (p: Producto): Accesorio => ({
+export const comoAccesorio = (p: Producto): Accesorio => ({
   id: p.id, slug: p.slug, nombre: p.nombre, modelo: p.modelo, modeloId: p.modeloId, marca: p.marca, marcaSlug: p.marcaSlug,
-  tipo: p.tipo ?? "gps", precio: p.precio, origen: p.origen, convertido: p.convertido, foto: p.foto, peso: p.peso, url: p.salida?.url ?? "", specs: p.specs,
+  tipo: p.tipo ?? "gps", precio: p.precio, origen: p.origen, convertido: p.convertido, foto: p.foto, peso: p.peso, specs: p.specs,
 });
 
 /** Un reloj con las claves que leen las filas: talla y peso de la versión, y los nombres de GPS de los ciclocomputadores */
@@ -147,24 +138,32 @@ const aplicar = (grupos: { titulo: string; filas: Fila[] }[], p: Producto): Apar
   }));
 
 /**
- * Apartados de la ficha técnica (CONTRATO_CAMPOS.md): una fila sin dato no sale (nada de «No publicado» en la ficha individual;
- * eso será del comparador). Luz de freno solo en luces que no son delanteras y alcance del haz solo en las que no son traseras.
+ * Todas las filas de la familia, también las que no tienen dato (valor null). La ficha quita esas (apartados()); el comparador
+ * las necesita. Luz de freno solo en luces que no son delanteras y alcance del haz solo en las que no son traseras.
  */
-export function apartados(p: Producto): Apartado[] {
-  const grupos = [
+export function apartadosCompletos(p: Producto): Apartado[] {
+  if (p.familia === "ciclocomputador") return apartadosAcc(comoAccesorio(p), p.peso, p.discrepancias);
+  if (p.familia === "reloj") return rellenar(RELOJ, specsReloj(p), comoAccesorio(p), p.discrepancias);
+  const pos = posicion(p.specs);
+  const fuera = pos === "delantera" ? "Luz de freno" : pos === "trasera" ? "Alcance del haz" : null;
+  return aplicar([
     { titulo: "General", filas: GENERAL_LUZ },
-    ...(p.familia === "luz-radar" ? [{ titulo: "Radar", filas: RADAR }] : []),
+    { titulo: "Radar", filas: RADAR },
     { titulo: "Luz", filas: LUZ },
     { titulo: "Batería", filas: BATERIA_LUZ },
-  ];
-  const pos = posicion(p.specs);
-  const fuera = new Set<string>([...(pos === "delantera" ? ["Luz de freno"] : []), ...(pos === "trasera" ? ["Alcance del haz"] : [])]);
-  const todos =
-    p.familia === "ciclocomputador" ? apartadosAcc(comoAccesorio(p), p.peso, p.discrepancias)
-    : p.familia === "reloj" ? rellenar(RELOJ, specsReloj(p), comoAccesorio(p), p.discrepancias)
-    : aplicar(grupos, p);
-  return todos
-    .map((g) => ({ ...g, filas: g.filas.filter((f) => f.valor !== null && !fuera.has(f.label)) }))
+  ], p).map((g) => ({
+    ...g,
+    filas: g.filas.map((f) => (f.label === fuera || (g.titulo === "Radar" && p.familia !== "luz-radar") ? { label: f.label, valor: null } : f)),
+  }));
+}
+
+/**
+ * Apartados de la ficha técnica (CONTRATO_CAMPOS.md): una fila sin dato no sale (nada de «No publicado» en la ficha individual;
+ * eso es del comparador).
+ */
+export function apartados(p: Producto): Apartado[] {
+  return apartadosCompletos(p)
+    .map((g) => ({ ...g, filas: g.filas.filter((f) => f.valor !== null) }))
     .filter((g) => g.filas.length > 0);
 }
 

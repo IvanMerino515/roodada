@@ -29,6 +29,15 @@ Categoría `electronica-relojes`. Datos: proyecto `proyecto_comparador_ciclismo`
 - El ⓘ quita lo interno de las notas («se guarda…», «regla de Edgar»). `version_label` no se enseña: repite tamaño y correa.
 - La ficha de anillo o pulsera (Oura, Whoop) está pendiente: aún no están en la base.
 
+## Comparador de relojes (22-12-2026): `/comparativa/relojes?relojes=slug,slug`
+
+- Boceto aprobado: `mockup_comparador_relojes_v1.html`. Reglas en `src/lib/productos/comparar.ts`; selector y tabla, comunes con luces y ciclocomputadores.
+- El precio es siempre la primera fila (Edgar, 22-12) y el diámetro de la esfera, la segunda. Cada tamaño es un reloj distinto: se pueden comparar tamaños del mismo modelo.
+- Gana (amarillo y ●) el menor precio y peso, y lo mayor en pantalla, ATM, garantía, memoria, RAM y en cada modo de batería por separado (reloj, con GPS, ahorro). Los mAh no compiten.
+- Solo compiten los del mismo tipo (`positioning_type`): la vívosmart 5 lleva la etiqueta «Sin GPS».
+- Los sistemas de cada marca (Body Battery, Nightly Recharge, ClimbPro…) van en «Además este dispositivo tiene…», con ⓘ y sin ganador. En la tabla solo sale «Sí» o «No».
+- Falta la columna de anillo del boceto (Oura): aún no hay ninguno en la base.
+
 ## ⭐ Tamaño de esfera (decisión de Edgar, 7 dic): bien diferenciado, cada uno con su precio
 
 Un mismo reloj se vende en varios tamaños de caja (fēnix 9: 43, 47 y 51 mm) y **cada tamaño tiene su precio**. Esto lía mucho al comprar, así que:

@@ -1,259 +1,470 @@
-// Recomendador de accesorios (propuesta aprobada por Edgar, 3-12-2026). Funciones puras: sin base de datos.
-// Solo puntúa con datos de la ficha oficial; un dato que la marca no publica no suma ni resta (y se dice).
-// «Fácil de usar» no entra todavía: lo define Edgar.
+// Recomendador de accesorios. Reglas de Edgar del 22-12-2026 (docs/ACCESORIOS_FRONT.md, «Guía de accesorios»): preguntas según el
+// Roodador y resultado en tres: el completo, el equilibrado (deja sitio para otro producto) y el listo (cumple el 80 % por menos).
+// Funciones puras: sin base de datos. Solo puntúa con datos de la ficha oficial; una cifra que la marca no publica cuenta como la
+// media de los demás.
+import { eurExacto } from "../format";
+import { LEVELS, type LevelKey } from "../recommender/questions";
+import { esColor, horasGps, sub } from "./ficha";
 import type { Accesorio, TipoAcc } from "./tipos";
 
-export type Nivel = "justo" | "apano" | "tope";
-export type Uso = "rutas" | "entreno" | "rodar" | "montana";
-export type Llevas = "garmin" | "wahoo" | "hammerhead" | "bryton" | "otro" | "nada";
-export type Prioridad = "bateria" | "mapas" | "pantalla" | "precio" | "visibilidad";
+export type Pide = "velocidad" | "cadencia" | "rutas";
+export type Pantalla = "compacta" | "grande" | "igual";
+export type Donde = "ciudad" | "carretera" | "caminos" | "dia";
+export type Rato = "corto" | "medio" | "largo";
+export type Llevas = "garmin" | "wahoo" | "hammerhead" | "bryton" | "igpsport" | "coospo" | "magene" | "sigma" | "otro" | "movil" | "nada";
+/** De dónde saca la energía la luz (misma palabra que specs.alimentacion) */
+export type Energia = "bateria" | "e-bike" | "dinamo";
 
 export type RespuestasAcc = {
   tipos: TipoAcc[];
-  nivel?: Nivel;
-  presupuesto?: number | null; // € (null = sin límite)
-  uso?: Uso;
+  roodador?: LevelKey;
+  pide?: Pide;
+  pantalla?: Pantalla;
+  donde?: Donde;
+  rato?: Rato;
+  energia?: Energia;
   llevas?: Llevas;
-  prioridades: Prioridad[];
+  /** Cuánto duran sus salidas (radar: va encendido todo el rato) */
+  salidas?: Rato;
+  presupuesto?: number | null; // € (null = sin límite)
 };
 
-export const NIVELES: Record<Nivel, { label: string; hint: string }> = {
-  justo: { label: "Que funcione y ya", hint: "Lo enciendo, salgo y poco más. Te hacemos menos preguntas." },
-  apano: { label: "Uso apps, rutas y algún sensor", hint: "Strava, rutas en el móvil, sensor de cadencia o pulso…" },
-  tope: { label: "Exprimo datos, potencia y entrenos", hint: "Entrenos estructurados, potenciómetro, rodillo. Afinamos más." },
+type Textos<K extends string> = Record<K, { label: string; hint?: string }>;
+export const ROODADORES: Textos<LevelKey> = LEVELS;
+export const PIDE: Textos<Pide> = {
+  velocidad: { label: "Velocidad y kilómetros", hint: "Lo básico: cuánto llevas y a qué velocidad vas." },
+  cadencia: { label: "También cadencia o pulso", hint: "Tiene que admitir sensores. El sensor puede venderse aparte." },
+  rutas: { label: "Que me guíe por rutas", hint: "Con mapas e indicaciones giro a giro." },
 };
-export const USOS: Record<Uso, { label: string; hint: string }> = {
-  rutas: { label: "Rutas largas y cicloturismo", hint: "Muchas horas encima: batería, mapas y que te lleve por donde no conoces." },
-  entreno: { label: "Entrenar", hint: "Entrenos, sensores, rodillo y muchos datos en pantalla." },
-  rodar: { label: "Salir a rodar o por ciudad", hint: "Salidas normales: que sea sencillo, se vea bien y no cueste un dineral." },
-  montana: { label: "Montaña o gravel", hint: "Caminos y pistas: mapas, perfil de subidas y que aguante agua y barro." },
+export const PANTALLAS: Textos<Pantalla> = {
+  compacta: { label: "Compacta", hint: "Hasta 2,6 pulgadas: abulta y pesa menos." },
+  grande: { label: "Grande", hint: "Desde 3 pulgadas: mapas y datos se leen mejor." },
+  igual: { label: "Me da igual" },
 };
-// Solo luces (sin GPS): las mismas respuestas por dentro, con preguntas pensadas para una luz (Edgar, 3-12-2026:
-// «exprimo datos» o «uso apps» no tienen sentido para una luz)
-export const NIVELES_LUZ: Record<Nivel, { label: string; hint: string }> = {
-  justo: { label: "Que se vea y que avise", hint: "La enciendo y salgo. Sin apps ni ajustes." },
-  apano: { label: "Que avise en mi GPS o en el móvil", hint: "La emparejo con la pantalla y que se encienda y apague sola." },
-  tope: { label: "Quiero la más completa", hint: "Alcance del radar, autonomía, modos, luz de freno, cámara… Afinamos más." },
+export const DONDES: Textos<Donde> = {
+  ciudad: { label: "Ciudad, con farolas", hint: "Lo importante es que te vean." },
+  carretera: { label: "Carretera sin farolas", hint: "Que se te vea de lejos y que alumbre el camino." },
+  caminos: { label: "Caminos o monte de noche", hint: "Mucha luz y que aguante agua y barro." },
+  dia: { label: "Solo de día, para que me vean", hint: "Cuenta el destello diurno, no alumbrar." },
 };
-export const USOS_LUZ: Record<Uso, { label: string; hint: string }> = {
-  rutas: { label: "Rutas largas y cicloturismo", hint: "Muchas horas encima: que la batería aguante todo el día." },
-  entreno: { label: "Carretera con tráfico", hint: "Que detecte los coches de lejos, te avise con tiempo y que se te vea aunque haya niebla, lluvia o poca luz." },
-  rodar: { label: "Ciudad y salidas cortas", hint: "Que se vea bien de día y de noche, con luz de freno." },
-  montana: { label: "Caminos, montaña o gravel", hint: "Poco tráfico y mucho tiempo fuera: batería y que aguante agua y barro." },
+export const RATOS: Textos<Rato> = { corto: { label: "Menos de 1 hora" }, medio: { label: "De 1 a 3 horas" }, largo: { label: "Más de 3 horas" } };
+export const SALIDAS: Textos<Rato> = { corto: { label: "Hasta 3 horas" }, medio: { label: "De 3 a 6 horas" }, largo: { label: "Más de 6 horas" } };
+export const ENERGIAS: Textos<Energia> = {
+  bateria: { label: "De su propia batería", hint: "Vale para cualquier bici. Se quita y se carga en casa." },
+  "e-bike": { label: "De la batería de mi bici eléctrica", hint: "Va conectada a la e-bike: no hay que cargarla aparte." },
+  dinamo: { label: "De la dinamo de mi bici", hint: "Solo si tu rueda lleva un buje con dinamo." },
 };
-/** Textos de nivel y uso según lo que busca: con GPS, los del GPS; solo luces, los de luz */
-export const textosPara = (tipos: TipoAcc[]) =>
-  tipos.includes("gps") ? { niveles: NIVELES, usos: USOS } : { niveles: NIVELES_LUZ, usos: USOS_LUZ };
-
 export const LLEVAS: Record<Llevas, string> = {
-  garmin: "Garmin", wahoo: "Wahoo", hammerhead: "Hammerhead", bryton: "Bryton", otro: "Otra marca", nada: "Nada todavía",
+  garmin: "Garmin", wahoo: "Wahoo", hammerhead: "Hammerhead", bryton: "Bryton", igpsport: "iGPSport", coospo: "Coospo", magene: "Magene", sigma: "Sigma",
+  otro: "Otra marca", movil: "Solo el móvil", nada: "Nada todavía",
 };
-export const PRIORIDADES: Record<Prioridad, string> = {
-  bateria: "Batería", mapas: "Mapas y navegación", pantalla: "Pantalla grande", precio: "Precio", visibilidad: "Que se me vea bien",
-};
-/** Qué prioridades tienen sentido según lo que busca (mapas y pantalla, solo GPS; que se te vea, solo luces) */
-export const prioridadesPara = (tipos: TipoAcc[]): Prioridad[] =>
-  (Object.keys(PRIORIDADES) as Prioridad[]).filter(
-    (k) => (k !== "mapas" && k !== "pantalla") || tipos.includes("gps") ? k !== "visibilidad" || tipos.includes("radar") : false,
-  );
 export const TIPOS: Record<TipoAcc, { label: string; hint: string }> = {
   gps: { label: "Ciclocomputador", hint: "GPS para el manillar: datos, rutas y navegación." },
-  radar: { label: "Luz con radar", hint: "Luz trasera que avisa de los coches que vienen por detrás." },
+  delantera: { label: "Luz delantera", hint: "Para ver el camino y que te vean de frente." },
+  trasera: { label: "Luz trasera", hint: "Para que te vean por detrás. Sin radar." },
+  radar: { label: "Luz trasera con radar", hint: "Además de alumbrar, avisa de los coches que vienen por detrás." },
 };
 
-/** Tramos de presupuesto según lo que busca (precios reales del catálogo: GPS 24–799 €, luces 24–479 €) */
-export function tramos(tipos: TipoAcc[]): (number | null)[] {
-  if (tipos.includes("gps") && tipos.includes("radar")) return [300, 500, 800, null];
-  if (tipos.includes("radar")) return [100, 200, null];
-  return [150, 300, 500, null];
+/** Marcar o desmarcar un tipo. La trasera con y sin radar se excluyen: solo se lleva una */
+export function alternar(tipos: TipoAcc[], t: TipoAcc): TipoAcc[] {
+  if (tipos.includes(t)) return tipos.filter((x) => x !== t);
+  const otra = t === "radar" ? "trasera" : t === "trasera" ? "radar" : null;
+  const nuevos = [...tipos.filter((x) => x !== otra), t];
+  return (Object.keys(TIPOS) as TipoAcc[]).filter((x) => nuevos.includes(x)); // siempre en el mismo orden
 }
 
-/** Preguntas según lo respondido: el nivel decide cuántas (Edgar: «el nivel, sobre el uso de estos aparatos») */
-export function pasos(r: RespuestasAcc): ("tipos" | "nivel" | "presupuesto" | "uso" | "llevas" | "prioridades")[] {
-  const p: ("tipos" | "nivel" | "presupuesto" | "uso" | "llevas" | "prioridades")[] = ["tipos", "nivel", "presupuesto", "uso"];
-  // Qué lleva ya: siempre si solo busca radar (tiene que avisar en su pantalla); si no, desde «me apaño»
-  if (r.nivel !== "justo" || (r.tipos.includes("radar") && !r.tipos.includes("gps"))) p.push("llevas");
-  if (r.nivel === "tope") p.push("prioridades");
+const experimentado = (r: RespuestasAcc) => r.roodador === "avanzado" || r.roodador === "experto";
+const luzNormal = (tipos: TipoAcc[]) => tipos.includes("delantera") || tipos.includes("trasera");
+
+export type Paso = "tipos" | "roodador" | "pide" | "pantalla" | "donde" | "rato" | "energia" | "llevas" | "salidas" | "presupuesto";
+
+/** Pocas preguntas y solo las que cambian el resultado. Avanzado y experto quieren mapas: no se les pregunta (Edgar, 22-12) */
+export function pasos(r: RespuestasAcc): Paso[] {
+  const [gps, radar, luz] = [r.tipos.includes("gps"), r.tipos.includes("radar"), luzNormal(r.tipos)];
+  const p: Paso[] = ["tipos", "roodador"];
+  if (gps) { if (!experimentado(r)) p.push("pide"); p.push("pantalla"); }
+  if (luz) p.push("donde", "energia");
+  // Al novato se le suponen salidas cortas. Con GPS o radar ya hay bastantes preguntas
+  if (luz && !gps && !radar && r.roodador !== "novato") p.push("rato");
+  if (radar) { if (!gps) p.push("llevas"); p.push("salidas"); }
+  p.push("presupuesto");
   return p;
 }
 
 // ── Datos de la ficha ──
-const b = (v: unknown) => v === true;
+type S = Record<string, unknown>;
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const coma = (v: unknown) => String(v).replace(".", ",");
 const maxObj = (v: unknown): number | null => {
   if (typeof v === "number") return v;
   if (!v || typeof v !== "object") return null;
-  const xs = Object.values(v as Record<string, unknown>).map(n).filter((x): x is number => x !== null);
+  const xs = Object.values(v as S).map(n).filter((x): x is number => x !== null);
   return xs.length ? Math.max(...xs) : null;
 };
-const bateriaGps = (s: Record<string, unknown>) => maxObj((s.battery as { hours?: unknown } | undefined)?.hours);
-const bateriaRadar = (s: Record<string, unknown>) => maxObj(s.battery_hours);
-const pantalla = (s: Record<string, unknown>) => n((s.screen as { size_in?: unknown } | undefined)?.size_in);
+const pulgadas = (s: S) => n(s.screen_size_in ?? sub(s.screen, "size_in"));
+const conSensor = (s: S, k: string) => Array.isArray(s.sensors_supported) && s.sensors_supported.includes(k);
+/** Las que solo dicen `ebike` también van conectadas a la bici. Pilas y batería externa cuentan como batería */
+export const energiaDe = (s: S): Energia =>
+  s.alimentacion === "dinamo" ? "dinamo" : s.alimentacion === "e-bike" || ((s.ebike === true || s.ebike_powered === true) && !s.alimentacion) ? "e-bike" : "bateria";
 
-type Rasgo = { clave: string; texto: (a: Accesorio) => string; valor: (a: Accesorio) => number | boolean | null; mas: "alto" | "bajo" | "si" };
+// Modos de luz (specs.modes_table). Lo que alumbra es la luz fija: el máximo publicado de lúmenes y horas suele ser el del destello
+export type Modo = { modo: string; lm: number | null; horas: number | null };
+const DESTELLO = /destello|puls|parpade|estrobo|sos\b|baliza|respira|aviso|alerta|disco|rotaci|barrido|c[ií]rculo|de lado|de atr|de delante|^r[aá]pido|^lento|frenada/i;
+const DIURNO = /diurn|\bdrl\b/i;
+/** Lo justo de la tabla para el navegador: «0-100» lm es 100, y con radar valen las horas con el radar encendido */
+export function recortarModos(v: unknown): Modo[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((m: S) => {
+    if (typeof m?.modo !== "string" || /solo radar/i.test(m.modo)) return [];
+    const cifras = typeof m.lm === "string" ? (m.lm.match(/\d+(\.\d+)?/g) ?? []).map(Number) : [];
+    const radar = /([\d,]+) h con el radar activado/.exec(String(m.horas_texto ?? ""));
+    return [{ modo: m.modo, lm: n(m.lm) ?? (cifras.length ? Math.max(...cifras) : null), horas: radar ? Number(radar[1].replace(",", ".")) : n(m.horas) }];
+  });
+}
+const modos = (a: Accesorio) => (Array.isArray(a.specs.modes_table) ? (a.specs.modes_table as Modo[]) : []);
+const fijos = (a: Accesorio) => modos(a).filter((m) => !DESTELLO.test(m.modo) && !/^(luz diurna|drl)/i.test(m.modo));
+const maxLm = (ms: Modo[]) => maxObj(ms.map((m) => m.lm));
+/** Horas del modo que más dura con esa luz o más. null = la marca no da lúmenes y horas por modo */
+const horasCon = (ms: Modo[], min: number) => {
+  const xs = ms.filter((m) => m.lm !== null && m.horas !== null);
+  return xs.length ? Math.max(0, ...xs.filter((m) => m.lm! >= min).map((m) => m.horas!)) : null;
+};
+const lumenes = (a: Accesorio) => n(a.specs.lumens_max);
+const lumenesFijos = (a: Accesorio) => maxLm(fijos(a)) ?? lumenes(a);
 
-const RASGOS: Record<TipoAcc, Rasgo[]> = {
-  gps: [
-    { clave: "bateria", mas: "alto", valor: (a) => bateriaGps(a.specs), texto: (a) => `hasta ${bateriaGps(a.specs)} h de batería` },
-    { clave: "mapas", mas: "si", valor: (a) => b(a.specs.maps), texto: () => "mapas en el aparato" },
-    { clave: "navegacion", mas: "si", valor: (a) => b(a.specs.turn_by_turn) || b(a.specs.on_device_routing) || null, texto: () => "navegación giro a giro" },
-    { clave: "recalcula", mas: "si", valor: (a) => b(a.specs.rerouting), texto: () => "recalcula la ruta si te sales" },
-    { clave: "entrenos", mas: "si", valor: (a) => b(a.specs.structured_workouts), texto: () => "entrenos estructurados" },
-    { clave: "rodillo", mas: "si", valor: (a) => b(a.specs.controls_trainer), texto: () => "controla el rodillo" },
-    { clave: "sensores", mas: "alto", valor: (a) => (Array.isArray(a.specs.sensors_supported) ? a.specs.sensors_supported.length : null), texto: () => "muchos tipos de sensores" },
-    { clave: "subidas", mas: "si", valor: (a) => b(a.specs.climb_profile), texto: () => "perfil de las subidas" },
-    { clave: "altimetro", mas: "si", valor: (a) => b(a.specs.barometric_altimeter), texto: () => "altímetro barométrico" },
-    { clave: "agua", mas: "si", valor: (a) => (a.specs.water_rating ? true : null), texto: (a) => `resistente al agua (${a.specs.water_rating})` },
-    { clave: "pantalla", mas: "alto", valor: (a) => pantalla(a.specs), texto: (a) => `pantalla de ${String(pantalla(a.specs)).replace(".", ",")}″` },
-    { clave: "color", mas: "si", valor: (a) => b((a.specs.screen as { color?: unknown } | undefined)?.color), texto: () => "pantalla en color" },
-    { clave: "radar", mas: "si", valor: (a) => b(a.specs.controls_radar), texto: () => "avisa del radar trasero" },
-    { clave: "barato", mas: "bajo", valor: (a) => (a.precio !== null ? a.precio : null), texto: () => "de los más baratos" },
-  ],
-  radar: [
-    { clave: "alcance", mas: "alto", valor: (a) => n(a.specs.radar_range_m), texto: (a) => `detecta coches a ${a.specs.radar_range_m} m` },
-    { clave: "bateria", mas: "alto", valor: (a) => bateriaRadar(a.specs), texto: (a) => `hasta ${bateriaRadar(a.specs)} h de batería` },
-    { clave: "luz", mas: "alto", valor: (a) => n(a.specs.lumens_max), texto: (a) => `${a.specs.lumens_max} lúmenes` },
-    { clave: "dia", mas: "alto", valor: (a) => n(a.specs.daylight_visible_km), texto: (a) => `se ve de día a ${String(a.specs.daylight_visible_km).replace(".", ",")} km` },
-    { clave: "freno", mas: "si", valor: (a) => b(a.specs.brake_light), texto: () => "luz de freno" },
-    { clave: "camara", mas: "si", valor: (a) => b(a.specs.camera), texto: () => "cámara integrada" },
-    { clave: "agua", mas: "si", valor: (a) => (a.specs.water_rating ? true : null), texto: (a) => `resistente al agua (${a.specs.water_rating})` },
-    { clave: "auto", mas: "si", valor: (a) => b(a.specs.auto_light), texto: () => "se enciende y apaga sola" },
-    { clave: "barato", mas: "bajo", valor: (a) => (a.precio !== null ? a.precio : null), texto: () => "de los más baratos" },
-  ],
+// Tramos de lúmenes de Edgar (CONTRATO_CAMPOS.md): `util`, para contar las horas; `min`, sin eso no se recomienda; `tope`, más ya no suma
+const LUZ: Record<"delantera" | "trasera", Record<Donde, { util: number; min: number; tope: number }>> = {
+  delantera: { ciudad: { util: 100, min: 0, tope: 400 }, carretera: { util: 400, min: 400, tope: 800 }, caminos: { util: 800, min: 800, tope: 1500 }, dia: { util: 100, min: 0, tope: 800 } },
+  trasera: { ciudad: { util: 30, min: 0, tope: 80 }, carretera: { util: 30, min: 0, tope: 150 }, caminos: { util: 30, min: 0, tope: 80 }, dia: { util: 80, min: 0, tope: 150 } },
+};
+const HORAS_LUZ: Record<Rato, number> = { corto: 1, medio: 3, largo: 5 };
+const HORAS_RADAR: Record<Rato, number> = { corto: 3, medio: 6, largo: 9 };
+const donde = (r: RespuestasAcc): Donde => r.donde ?? (r.roodador === "novato" || r.roodador === "curioso" ? "ciudad" : "carretera");
+const horasPedidas = (tipo: TipoAcc, r: RespuestasAcc) =>
+  tipo === "radar" ? HORAS_RADAR[r.salidas ?? "corto"] : r.salidas && tipo === "trasera" ? HORAS_RADAR[r.salidas] : HORAS_LUZ[r.rato ?? (r.roodador === "novato" ? "corto" : "medio")];
+/** Horas con luz útil para lo que ha respondido */
+function horasUtiles(a: Accesorio, r: RespuestasAcc) {
+  if (a.tipo === "radar") return horasCon(modos(a), 20) ?? maxObj(modos(a).map((m) => m.horas));
+  const t = a.tipo === "trasera" ? "trasera" : "delantera";
+  const d = donde(r);
+  return horasCon(t === "delantera" && d !== "dia" ? fijos(a) : modos(a), LUZ[t][d].util);
+}
+const luzPara = (a: Accesorio, r: RespuestasAcc) => (a.tipo === "delantera" && donde(r) !== "dia" ? lumenesFijos(a) : lumenes(a));
+
+/** Agua, por el segundo número del IP. Lo de Bryton («1 m, 30 min») es como un IPX7 sin certificar */
+const agua = (v: unknown) => {
+  if (typeof v !== "string") return null;
+  const m = /^IP[0-6X](\d)$/i.exec(v.trim());
+  if (m) return Number(m[1]) >= 6 ? 1 : Number(m[1]) >= 4 ? 0.5 : 0;
+  return /lluvia/i.test(v) ? 0.25 : /1 m\b/.test(v) ? 1 : null;
 };
 
-const PESOS_USO: Record<TipoAcc, Record<Uso, Record<string, number>>> = {
-  gps: {
-    rutas: { bateria: 3, mapas: 2, navegacion: 2, recalcula: 1.5, radar: 0.5 },
-    entreno: { entrenos: 3, rodillo: 2, sensores: 2, subidas: 1, bateria: 0.5 },
-    rodar: { barato: 3, bateria: 1, color: 1, radar: 1 },
-    montana: { mapas: 2.5, recalcula: 2, subidas: 1.5, altimetro: 1, agua: 1, bateria: 1 },
-  },
-  radar: {
-    rutas: { bateria: 3, alcance: 1.5, dia: 1 },
-    // Carretera con tráfico (Edgar, 3-12-2026): además del radar, los lúmenes y que se vea de día pesan mucho
-    entreno: { alcance: 2, luz: 2, dia: 1.5, bateria: 1 },
-    rodar: { luz: 2, dia: 2, freno: 1.5, barato: 2 },
-    montana: { bateria: 2, alcance: 1.5, luz: 1, agua: 1.5 },
-  },
-};
+// ── Necesidades ──
+/** f: de 0 a 1 (null = no publicado); si: por qué encaja; no: qué pierde; dato: cómo se llama si la marca no lo publica */
+type Rasgo = { dato?: string; peso: number; f: (a: Accesorio) => number | null; si: (a: Accesorio) => string; no?: (a: Accesorio) => string };
+const cifra = (dato: string, peso: number, v: (a: Accesorio) => number | null, tope: number, si: (x: number) => string, no?: (x: number) => string): Rasgo => ({
+  dato, peso, f: (a) => { const x = v(a); return x === null ? null : Math.min(1, x / tope); }, si: (a) => si(v(a)!), no: no && ((a) => no(v(a)!)),
+});
+/** Sí o no. Si la marca no lo menciona no suma, pero nunca decimos que no lo tiene */
+const tiene = (peso: number, v: (s: S) => unknown, texto: string): Rasgo => ({
+  peso, f: (a) => (v(a.specs) === true ? 1 : 0), si: () => texto, no: (a) => (v(a.specs) === false ? `sin ${texto}` : `no consta que tenga ${texto}`),
+});
+const AGUA = (peso: number): Rasgo => ({ peso, f: (a) => agua(a.specs.water_rating), si: (a) => `resistente al agua${/^IP/.test(String(a.specs.water_rating)) ? ` (${a.specs.water_rating})` : ""}`, no: () => "menos protección contra el agua" });
 
-function pesos(tipo: TipoAcc, r: RespuestasAcc): Record<string, number> {
-  const w = { ...PESOS_USO[tipo][r.uso ?? "rodar"] };
-  const add = (k: string, x: number) => (w[k] = (w[k] ?? 0) + x);
-  if (r.nivel === "justo") add("barato", 1);
-  if (r.nivel === "tope" && tipo === "gps") { add("sensores", 1); add("entrenos", 1); }
-  // Luces: «que avise en mi GPS o en el móvil» → que se encienda sola; «la más completa» → alcance, batería, freno, cámara
-  if (r.nivel === "apano" && tipo === "radar") add("auto", 1);
-  if (r.nivel === "tope" && tipo === "radar") { add("alcance", 1); add("bateria", 1); add("freno", 0.5); add("camara", 1); }
-  for (const p of r.prioridades) {
-    if (p === "bateria") add("bateria", 2);
-    if (p === "precio") add("barato", 2);
-    if (p === "mapas" && tipo === "gps") { add("mapas", 2); add("navegacion", 1); }
-    if (p === "pantalla" && tipo === "gps") { add("pantalla", 2); add("color", 1); }
-    if (p === "visibilidad" && tipo === "radar") { add("luz", 2); add("dia", 1.5); }
+/** Punto de partida de Claude (22-12-2026): Edgar los corrige viendo productos */
+function necesidades(tipo: TipoAcc, r: RespuestasAcc): Rasgo[] {
+  const horas = horasPedidas(tipo, r);
+  if (tipo === "gps") {
+    const guia = experimentado(r) || r.pide === "rutas";
+    // Solo velocidad y km: lo demás es un extra, y un magnético ya cumple (Edgar, 22-12)
+    const basico = !guia && r.pide === "velocidad";
+    const extra = basico ? 0.5 : 1;
+    const xs: Rasgo[] = [
+      cifra("la batería", guia ? 2 : extra, (a) => maxObj(horasGps(a.specs)), guia ? 30 : 20, (x) => `hasta ${coma(x)} h de batería`, (x) => `menos batería (${coma(x)} h)`),
+      tiene(extra, (s) => esColor(s), "pantalla en color"),
+      tiene(extra, (s) => s.controls_radar, "aviso del radar trasero"),
+      cifra("la pantalla", r.pantalla === "grande" ? 3 : guia ? 1 : 0.5, (a) => pulgadas(a.specs), r.pantalla === "compacta" ? 2.3 : 3, (x) => `pantalla de ${coma(x)}″`, (x) => `pantalla más pequeña (${coma(x)}″)`),
+    ];
+    if (basico) xs.push({ peso: 6, f: () => 1, si: () => "velocidad y kilómetros" });
+    if (!guia && r.pide === "cadencia") xs.push({ ...tiene(3, (s) => conSensor(s, "cadencia"), "conexión con sensor de cadencia"), si: (a) => (a.specs.bundle_sensors === true ? "trae sensores en la caja" : "admite sensor de cadencia (se vende aparte)") });
+    if (guia) xs.push(tiene(3, (s) => s.maps, "mapas"), tiene(2.5, (s) => s.turn_by_turn, "navegación giro a giro"), tiene(2, (s) => s.rerouting, "recálculo de la ruta si te sales"));
+    if (experimentado(r)) xs.push(
+      tiene(2, (s) => s.structured_workouts, "entrenos estructurados"), tiene(1.5, (s) => s.controls_trainer, "control del rodillo"),
+      tiene(1.5, (s) => conSensor(s, "potencia"), "conexión con potenciómetro"), tiene(2, (s) => s.climb_profile, "asistente de subidas"),
+      tiene(1, (s) => s.elevation_graph, "perfil de altura de la ruta"), tiene(0.5, (s) => s.barometric_altimeter, "altímetro barométrico"), tiene(1, (s) => s.multiband, "GPS multibanda"),
+    );
+    return xs;
   }
-  return w;
+  const HORAS = (peso: number, luz: string) => cifra("las horas por modo", peso, (a) => horasUtiles(a, r), horas, (x) => `${coma(x)} h ${luz}`, (x) => `dura menos (${coma(x)} h ${luz})`);
+  const DIA = (peso: number) => cifra("a cuánto se ve de día", peso, (a) => n(a.specs.daylight_visible_km), 1.6, (x) => `se ve de día a ${coma(x)} km`);
+  const FRENO = (peso: number) => tiene(peso, (s) => s.brake_light, "luz de freno");
+  if (tipo === "radar") return [
+    cifra("el alcance del radar", 2.5, (a) => n(a.specs.radar_range_m), 190, (x) => `detecta coches a ${x} m`, (x) => `detecta coches más cerca (${x} m)`),
+    HORAS(3, "con luz y radar"),
+    cifra("los lúmenes", 2, lumenes, 150, (x) => `${x} lúmenes`, (x) => `menos luz (${x} lúmenes)`),
+    DIA(1), FRENO(1), AGUA(1), ...(r.roodador === "experto" ? [tiene(0.5, (s) => s.camera, "cámara integrada")] : []),
+  ];
+  const d = donde(r);
+  const L = LUZ[tipo][d];
+  const luz: Rasgo = {
+    ...cifra("los lúmenes", 3, (a) => luzPara(a, r), L.tope, String, (x) => `menos luz (${x} lúmenes)`),
+    // Los lúmenes calculados desde lux son nuestros, no de la marca: se dice
+    si: (a) => `${luzPara(a, r)} lúmenes${a.specs.lumens_estimado ? " (estimados)" : tipo === "delantera" && d !== "dia" && fijos(a).length ? " en luz fija" : ""}`,
+  };
+  const comun = [luz, HORAS(r.energia && r.energia !== "bateria" ? 0 : 3, `con ${L.util} lúmenes o más`), AGUA(d === "caminos" ? 1.5 : 1)];
+  if (tipo === "trasera") return [...comun, DIA(d === "ciudad" || d === "caminos" ? 0.5 : 1.5), FRENO(d === "ciudad" ? 1.5 : 1)];
+  return d === "dia" ? [...comun, { peso: 2, f: (a) => (modos(a).length ? (modos(a).some((m) => DIURNO.test(m.modo)) ? 1 : 0) : null), si: () => "destello diurno", no: () => "sin modo diurno en su tabla" }] : comun;
 }
 
-export type Puntuado = { a: Accesorio; puntos: number; porque: string[]; noPublica: string[] };
+export type Puntuado = {
+  a: Accesorio;
+  /** Cuánto cumple de lo que necesita, de 0 a 1. El precio no cuenta aquí */
+  cumple: number;
+  porque: string[];
+  /** Publica menos de 2/3 de lo que importa: solo si no hay otro */
+  pocosDatos: boolean;
+  fs: (number | null)[];
+};
 
-/** Puntúa un tipo: cada rasgo de 0 a 1 dentro de los candidatos, por su peso. Sin dato = 0 y se apunta. */
 function puntuar(tipo: TipoAcc, lista: Accesorio[], r: RespuestasAcc): Puntuado[] {
-  const w = pesos(tipo, r);
-  const rasgos = RASGOS[tipo].filter((x) => w[x.clave]);
-  const rango = new Map<string, [number, number]>();
-  for (const x of rasgos) {
-    if (x.mas === "si") continue;
-    const vs = lista.map((a) => x.valor(a)).filter((v): v is number => typeof v === "number");
-    if (vs.length) rango.set(x.clave, [Math.min(...vs), Math.max(...vs)]);
-  }
-  return lista.map((a) => {
-    let puntos = 0;
-    const aportes: [number, string][] = [];
-    const noPublica: string[] = [];
-    for (const x of rasgos) {
-      const v = x.valor(a);
-      let f = 0;
-      if (v === null || v === undefined) { if (x.clave !== "barato") noPublica.push(x.clave); continue; }
-      if (x.mas === "si") f = v === true ? 1 : 0;
-      else {
-        const [lo, hi] = rango.get(x.clave) ?? [0, 0];
-        const t = hi > lo ? ((v as number) - lo) / (hi - lo) : 0.5;
-        f = x.mas === "alto" ? t : 1 - t;
-      }
-      puntos += w[x.clave] * f;
-      if (f >= 0.6) aportes.push([w[x.clave] * f, x.texto(a)]);
-    }
-    // Ya lleva esa marca: sigue en su ecosistema (sensores, app, menús que ya conoce)
-    if (tipo === "gps" && r.llevas && r.llevas === a.marcaSlug) { puntos += 1; aportes.push([1, `sigues con ${a.marca}, que ya conoces`]); }
-    return { a, puntos, porque: aportes.sort((p, q) => q[0] - p[0]).slice(0, 3).map(([, t]) => t), noPublica };
+  const xs = necesidades(tipo, r).filter((x) => x.peso > 0);
+  const total = xs.reduce((s, x) => s + x.peso, 0);
+  const tabla = lista.map((a) => xs.map((x) => x.f(a)));
+  const media = xs.map((_, k) => { const v = tabla.map((fs) => fs[k]).filter((f): f is number => f !== null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : 0; });
+  return lista.map((a, i) => {
+    const fs = tabla[i];
+    return {
+      a, fs,
+      cumple: xs.reduce((s, x, k) => s + x.peso * (fs[k] ?? media[k]), 0) / total,
+      pocosDatos: xs.reduce((s, x, k) => s + (fs[k] === null ? 0 : x.peso), 0) < (2 / 3) * total,
+      porque: xs.map((x, k) => ({ x, f: fs[k] })).filter(({ f }) => f !== null && f >= 0.6).sort((p, q) => q.x.peso * q.f! - p.x.peso * p.f!).slice(0, 4).map(({ x }) => x.si(a)),
+    };
   });
 }
 
-const enPresupuesto = (a: Accesorio, euros: number | null | undefined) => (euros ? a.precio !== null && a.precio <= euros * 100 : true);
-
-/** Uno por modelo (la versión mejor puntuada) y como mucho MAX_MARCA por marca, de mejor a peor; sin precio, al final */
-const MAX_MARCA = 2;
-function mejores(xs: Puntuado[], cuantas: number) {
-  const visto = new Set<number>();
-  const porMarca = new Map<string, number>();
-  return xs
-    .sort((p, q) => (p.a.precio === null ? 1 : 0) - (q.a.precio === null ? 1 : 0) || q.puntos - p.puntos || (p.a.precio ?? 0) - (q.a.precio ?? 0))
-    .filter((x) => {
-      if (visto.has(x.a.modeloId) || (porMarca.get(x.a.marcaSlug) ?? 0) >= MAX_MARCA) return false;
-      visto.add(x.a.modeloId); porMarca.set(x.a.marcaSlug, (porMarca.get(x.a.marcaSlug) ?? 0) + 1); return true;
-    })
-    .slice(0, cuantas);
+/** Qué pierde `b` frente a `a`: lo que más pesa primero */
+function pierde(tipo: TipoAcc, a: Puntuado, b: Puntuado, r: RespuestasAcc): string[] {
+  const xs = necesidades(tipo, r).filter((x) => x.peso > 0);
+  const faltan = xs.filter((x, k) => b.fs[k] === null && a.fs[k] !== null && x.peso >= 2 && x.dato).map((x) => `${b.a.marca} no publica ${x.dato}`);
+  return [...xs.map((x, k) => ({ x, d: a.fs[k] === null || b.fs[k] === null ? 0 : x.peso * (a.fs[k]! - b.fs[k]!) }))
+    .filter(({ x, d }) => x.no && d / x.peso >= 0.15).sort((p, q) => q.d - p.d).slice(0, 3).map(({ x }) => x.no!(b.a)), ...faltan].slice(0, 3);
 }
 
-export type Pareja = { gps: Puntuado; radar: Puntuado; total: number; aviso: string | null };
+/** Filtra si deja donde elegir (3 modelos); si no, se queda como estaba y ya se verá en la nota */
+const siQuedan = (xs: Accesorio[], f: (a: Accesorio) => boolean) => {
+  const ys = xs.filter(f);
+  return new Set(ys.map((a) => a.modeloId)).size >= 3 ? ys : xs;
+};
 
-export type ResultadoAcc =
-  | { modo: "uno"; tipo: TipoAcc; lista: Puntuado[]; total: number }
-  | { modo: "pareja"; parejas: Pareja[]; total: number };
-
-/**
- * Compatibilidad radar ↔ GPS (Edgar, 3-12-2026, probado en la vida real): en general se conectan; entre marcas distintas
- * suele saltar un aviso al emparejarlos (p. ej. Garmin + Coospo). No se filtra: se avisa.
- */
-export function avisoCompat(gps: { slug: string; nombre: string } | null, radar: { slug: string; nombre: string }, tuyo: boolean): string | null {
-  if (!gps || gps.slug === "nada" || gps.slug === radar.slug) return null;
-  const quien = tuyo ? (gps.slug === "otro" ? "tu ciclocomputador" : `tu ${gps.nombre}`) : `el ${gps.nombre}`;
-  return `Se entienden: ${radar.nombre} avisa en ${quien}. Al emparejar marcas distintas (por ejemplo, un Garmin con un radar Coospo) es normal que la pantalla muestre un aviso: lo aceptas y listo, el radar te avisa igual. Lo hemos probado nosotros.`;
-}
-
-/** Aviso para lo que ya lleva (respuesta «¿Qué llevas ya?») */
-export const avisoLlevas = (llevas: Llevas | undefined, radar: Accesorio) =>
-  llevas ? avisoCompat({ slug: llevas, nombre: LLEVAS[llevas] }, { slug: radar.marcaSlug, nombre: radar.marca }, true) : null;
-
-export function recomendar(todos: Accesorio[], r: RespuestasAcc, cuantas = 5): ResultadoAcc {
-  const de = (t: TipoAcc) => todos.filter((a) => a.tipo === t);
-  if (r.tipos.includes("gps") && r.tipos.includes("radar")) {
-    const g = mejores(puntuar("gps", de("gps").filter((a) => enPresupuesto(a, r.presupuesto)), r).filter((x) => x.a.precio !== null), 8);
-    const d = mejores(puntuar("radar", de("radar").filter((a) => enPresupuesto(a, r.presupuesto)), r).filter((x) => x.a.precio !== null), 8);
-    const parejas: Pareja[] = [];
-    for (const x of g) for (const y of d) {
-      const total = (x.a.precio ?? 0) + (y.a.precio ?? 0);
-      if (r.presupuesto && total > r.presupuesto * 100) continue;
-      parejas.push({ gps: x, radar: y, total, aviso: avisoCompat({ slug: x.a.marcaSlug, nombre: x.a.marca }, { slug: y.a.marcaSlug, nombre: y.a.marca }, false) });
-    }
-    parejas.sort((p, q) => q.gps.puntos + q.radar.puntos - (p.gps.puntos + p.radar.puntos) || p.total - q.total);
-    const visto = new Set<number>();
-    const porMarca = new Map<string, number>();
-    const top = parejas.filter((p) => {
-      const m = p.gps.a.marcaSlug;
-      if (visto.has(p.gps.a.modeloId) || (porMarca.get(m) ?? 0) >= MAX_MARCA) return false;
-      visto.add(p.gps.a.modeloId); porMarca.set(m, (porMarca.get(m) ?? 0) + 1); return true;
-    }).slice(0, cuantas);
-    return { modo: "pareja", parejas: top, total: parejas.length };
+/** Los que se pueden recomendar de un tipo con lo respondido hasta ahora. Sin precio no se puede recomendar por presupuesto */
+function candidatos(todos: Accesorio[], tipo: TipoAcc, r: RespuestasAcc): Accesorio[] {
+  const max = r.presupuesto ? r.presupuesto * 100 : Infinity;
+  let xs = todos.filter((a) => a.tipo === tipo && a.precio !== null && a.precio > 0 && a.precio <= max);
+  if (tipo === "gps") {
+    // El paquete con sensores, solo a quien los pide: a los demás les sube el precio
+    if (r.pide !== "cadencia") xs = xs.filter((a) => a.specs.bundle_sensors !== true);
+    if (experimentado(r) || r.pide === "rutas") xs = xs.filter((a) => a.specs.maps === true && a.specs.turn_by_turn === true);
+    else if (r.pide === "cadencia") xs = xs.filter((a) => conSensor(a.specs, "cadencia"));
+    if (r.pantalla === "grande") xs = siQuedan(xs, (a) => (pulgadas(a.specs) ?? 0) >= 3);
+    if (r.pantalla === "compacta") xs = siQuedan(xs, (a) => (pulgadas(a.specs) ?? 9) <= 2.6);
+    return xs;
   }
-  const tipo = r.tipos[0] ?? "gps";
-  const pool = de(tipo).filter((a) => enPresupuesto(a, r.presupuesto));
-  return { modo: "uno", tipo, lista: mejores(puntuar(tipo, pool, r), cuantas), total: pool.length };
+  if (tipo === "radar") {
+    // Sin conexión publicada no consta que avise en ninguna pantalla. El pack de radar + faro ya trae la delantera
+    xs = xs.filter((a) => Array.isArray(a.specs.connectivity) && (a.specs.position !== "combo" || !r.tipos.includes("delantera")) && (energiaDe(a.specs) !== "e-bike" || r.energia === "e-bike"));
+  } else {
+    const min = tipo === "delantera" && r.donde ? LUZ.delantera[r.donde].min : 0;
+    xs = xs.filter((a) => {
+      const lm = lumenesFijos(a);
+      // Las de casco no van en la bici; las de batería externa se venden sin ella. Sin lúmenes publicados no se descarta
+      return a.specs.montaje !== "casco" && a.specs.alimentacion !== "externa" && (!r.energia || energiaDe(a.specs) === r.energia) && (lm === null || !!a.specs.lumens_estimado || lm >= min);
+    });
+  }
+  const horas = horasPedidas(tipo, r);
+  return r.rato || r.salidas ? siQuedan(xs, (a) => (horasUtiles(a, r) ?? horas) >= horas) : xs;
+}
+
+/** Tramos de presupuesto, para todo junto: solo los que dan para algo */
+export function tramos(todos: Accesorio[], r: RespuestasAcc): (number | null)[] {
+  const tiene = (t: TipoAcc) => r.tipos.includes(t);
+  const base = tiene("gps") ? (r.tipos.length > 1 ? [150, 300, 500, 800] : [50, 150, 300, 500])
+    : tiene("radar") ? (tiene("delantera") ? [150, 300, 500] : [100, 200, 300])
+    : tiene("delantera") ? (tiene("trasera") ? [60, 120, 250] : [50, 100, 200]) : [30, 60, 100];
+  return [...base.filter((t) => recomendar(todos, { ...r, presupuesto: t }).length > 0), null];
+}
+
+// ── Resultado en tres ──
+export type Papel = "completo" | "equilibrado" | "listo" | "otra";
+export type Opcion = { papel: Papel; items: Puntuado[]; total: number; /** Productos de más: no los ha pedido, pero caben */ extra: boolean; pierde: string[]; aviso: string | null; /** Solo en la primera: por qué lo es, comparada con las demás */ motivo: string | null };
+
+export const AVISO_GARMIN = "Al conectarlos, Garmin avisa de que no asegura el 100 % de las funciones por ser de otra marca. Nosotros usamos un Edge 1050 con un radar Coospo y funciona perfectamente.";
+export const AVISO_MEZCLA = "Al no ser de la misma marca, algunas funciones pueden no estar disponibles o ir de otra forma.";
+/** «Cumple el 80 % de lo que necesita» (Edgar, 22-12) */
+const MINIMO = 0.8;
+/** Cuánto tira cada Roodador a lo caro en el completo: el experto se gasta más (Edgar, 22-12) */
+const GASTA: Record<LevelKey, number> = { novato: 0.05, curioso: 0.08, avanzado: 0.12, experto: 0.3 };
+/** Mezclar marcas compensa si ahorra esto o si el radar de la marca cumple menos que esto */
+const AHORRO = 0.2;
+const RADAR_VALE = 0.6;
+/** Lo que propone el equilibrado si solo busca una cosa */
+const PAREJA: Record<TipoAcc, TipoAcc> = { gps: "radar", delantera: "trasera", trasera: "delantera", radar: "delantera" };
+
+type Conjunto = { items: Puntuado[]; total: number; cumple: number };
+const suma = (xs: number[]) => xs.reduce((x, y) => x + y, 0);
+/** Relación entre lo que da y lo que cuesta (mismo exponente que «Cuál elegir») */
+const valor = (c: { cumple: number; total: number }) => c.cumple / c.total ** 0.35;
+
+/** De cada tipo, los mejores por nota, por valor y por precio: juntar los 300 con los 200 no hace falta */
+function podar(xs: Puntuado[], conPocos = false): Puntuado[] {
+  const buenos = !conPocos && xs.some((x) => !x.pocosDatos) ? xs.filter((x) => !x.pocosDatos) : xs;
+  const top = (f: (x: Puntuado) => number, k: number) => [...buenos].sort((p, q) => f(q) - f(p) || p.a.precio! - q.a.precio!).slice(0, k);
+  const marcas = new Map<string, Puntuado>();
+  for (const x of top((y) => y.cumple, buenos.length)) if (!marcas.has(x.a.marcaSlug)) marcas.set(x.a.marcaSlug, x);
+  return [...new Set([...top((x) => x.cumple, 20), ...top((x) => valor({ cumple: x.cumple, total: x.a.precio! }), 15), ...top((x) => -x.a.precio!, 8), ...marcas.values()])];
+}
+
+/** ¿Vale este radar con ese GPS? El de su marca primero; otro, si ahorra un 20 % o si el de su marca no llega o no cabe */
+function parejaVale(radar: Puntuado, marca: string, precioGps: number, radares: Puntuado[], max: number) {
+  if (radar.a.marcaSlug === marca) return true;
+  const suyos = radares.filter((x) => x.a.marcaSlug === marca && x.cumple >= RADAR_VALE && precioGps + x.a.precio! <= max);
+  return !suyos.length || precioGps + radar.a.precio! <= (1 - AHORRO) * (precioGps + Math.min(...suyos.map((x) => x.a.precio!)));
+}
+
+function conjuntos(listas: Puntuado[][], tipos: TipoAcc[], r: RespuestasAcc, max: number, todosRadares: Puntuado[]): Conjunto[] {
+  const [g, d] = [tipos.indexOf("gps"), tipos.indexOf("radar")];
+  const llevas = r.llevas && r.llevas in LLEVAS && !["otro", "movil", "nada"].includes(r.llevas) ? r.llevas : null;
+  return listas.reduce<Puntuado[][]>((acc, l) => acc.flatMap((c) => l.map((x) => [...c, x])), [[]])
+    .map((items) => ({ items, total: suma(items.map((x) => x.a.precio!)), cumple: suma(items.map((x) => x.cumple)) / items.length }))
+    .filter(({ items, total }) => {
+      if (total > max) return false;
+      if (d < 0) return true;
+      const otros = total - items[d].a.precio!;
+      return g >= 0 ? parejaVale(items[d], items[g].a.marcaSlug, otros, todosRadares, max) : !llevas || parejaVale(items[d], llevas, 0, todosRadares, max);
+    });
+}
+const mismaMarca = (c: Conjunto) => c.items.length > 1 && new Set(c.items.map((x) => x.a.marcaSlug)).size === 1;
+const mejor = <T,>(xs: T[], f: (x: T) => number): T | undefined => xs.reduce<T | undefined>((m, x) => (m === undefined || f(x) > f(m) ? x : m), undefined);
+
+const juntar = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}`);
+
+/** Por qué la primera es la primera (Edgar, 22-12: como «Cuál elegir» en los comparadores). Solo dice lo que enseñan las tarjetas */
+function motivoDe([uno, ...otras]: Opcion[], tipos: TipoAcc[], r: RespuestasAcc): string {
+  const varios = tipos.length > 1;
+  const pedidos = (o: Opcion) => o.items.slice(0, tipos.length);
+  const nota = (o: Opcion) => suma(pedidos(o).map((x) => x.cumple));
+  const precio = (o: Opcion) => suma(pedidos(o).map((x) => x.a.precio!));
+  const lider = otras.every((o) => nota(uno) >= nota(o)) ? "Es la opción que más cumple de lo que has pedido" : "Está entre las que más cumplen de lo que has pedido";
+  const razones = juntar(uno.items.flatMap((x) => x.porque.slice(0, varios ? 1 : 3)));
+  const frases = otras.map((o, k) => {
+    const quien = varios ? `La opción ${k + 2}` : `${tipos[0] === "gps" ? "El" : "La"} ${o.items[0].a.nombre}`;
+    const d = precio(uno) - precio(o);
+    const peor = tipos.flatMap((t, i) => pierde(t, uno.items[i], o.items[i], r).slice(0, varios ? 1 : 2).map((x) => (varios ? `${TIPOS[t].label.toLowerCase()}, ${x}` : x))).slice(0, 2);
+    const dinero = `${quien} cuesta ${d === 0 ? "lo mismo" : `${eurExacto(Math.abs(d))} ${d > 0 ? "menos" : "más"}`}`;
+    if (peor.length) return `${dinero}, ${d > 0 ? "a cambio de esto" : "y además"}: ${peor.join("; ")}.`;
+    if (nota(uno) - nota(o) > 0.05 * tipos.length) return `${dinero} y cumple algo menos de lo que pides.`;
+    return `${dinero} y en lo que pides van muy parejos${d > 0 ? ": si prefieres gastar menos, es buena opción" : ""}.`;
+  });
+  return [`${lider}${razones && `: ${razones}`}.`, ...frases].join(" ");
+}
+
+function avisoDe(items: Puntuado[], r: RespuestasAcc): string | null {
+  const radar = items.find((x) => x.a.tipo === "radar");
+  if (!radar) return null;
+  const gps = items.find((x) => x.a.tipo === "gps")?.a.marcaSlug ?? (r.llevas === "movil" || r.llevas === "nada" ? undefined : r.llevas);
+  if (!gps || gps === radar.a.marcaSlug) return null;
+  return gps === "garmin" ? AVISO_GARMIN : AVISO_MEZCLA;
+}
+
+/** Tres opciones siempre que haya tres modelos (Edgar, 22-12), dentro del presupuesto y con productos distintos */
+export function recomendar(todos: Accesorio[], r: RespuestasAcc): Opcion[] {
+  const tipos = r.tipos;
+  if (!tipos.length) return [];
+  const max = r.presupuesto ? r.presupuesto * 100 : Infinity;
+  const nivel = r.roodador ?? "curioso";
+  const notas = (t: TipoAcc) => puntuar(t, candidatos(todos, t, r), r);
+  const puntuados = tipos.map(notas);
+  const radares = tipos.includes("radar") ? puntuados[tipos.indexOf("radar")] : [];
+  const cs = conjuntos(puntuados.map((xs) => podar(xs)), tipos, r, max, radares);
+  if (!cs.length) return [];
+  const opcion = (papel: Papel, c: Conjunto, extra = false, ref?: Conjunto): Opcion => ({
+    papel, items: c.items, total: c.total, extra, aviso: avisoDe(c.items, r), motivo: null,
+    pierde: ref ? tipos.flatMap((t, k) => pierde(t, ref.items[k], c.items[k], r).slice(0, tipos.length > 1 ? 1 : 3).map((x) => (tipos.length > 1 ? `${TIPOS[t].label}: ${x}` : x))) : [],
+  });
+  const distinto = (c: Conjunto, ...otros: (Conjunto | undefined)[]) => otros.every((o) => !o || c.items[0].a.modeloId !== o.items[0].a.modeloId);
+
+  // 1. El completo: lo que más cumple, tirando a lo caro según el Roodador. El experto, entre los GPS de gama alta si los hay
+  const alta = nivel === "experto" && tipos[0] === "gps" ? cs.filter((c) => c.items[0].a.specs.tier_interno === "avanzado") : [];
+  // Con radar, el primero siempre de la misma marca si la hay; mezclar para ahorrar, en los otros dos
+  const deCasa = (xs: Conjunto[]) => {
+    const marca = tipos.includes("gps") ? null : r.llevas;
+    const ys = tipos.includes("radar") ? xs.filter((c) => { const rad = c.items.find((x) => x.a.tipo === "radar")!; return rad.cumple >= RADAR_VALE && rad.a.marcaSlug === (marca ?? c.items[0].a.marcaSlug); }) : [];
+    return ys.length ? ys : xs;
+  };
+  const base = deCasa(alta.length ? alta : cs);
+  const techo = Math.max(...base.map((c) => c.total));
+  // Para velocidad, km o cadencia, si dos cumplen igual, el más barato: un GPS de 650 € ahí no aporta nada
+  const gasta = tipos[0] === "gps" && !experimentado(r) && r.pide !== "rutas" ? -0.02 : GASTA[nivel];
+  const uno = mejor(base, (c) => c.cumple + gasta * (c.total / techo) + (mismaMarca(c) ? 0.05 : 0))!;
+
+  // 2. El equilibrado: gama media-alta, más barato que el primero, y con sitio para otra cosa
+  const menos = (xs: Conjunto[]) => xs.filter((c) => c.total < uno.total && c.cumple >= MINIMO * uno.cumple && distinto(c, uno));
+  let dos: Conjunto | undefined, extra = false;
+  const altaDos = menos(alta).length ? menos(alta) : menos(cs);
+  if (tipos.length === 1) {
+    const t2 = PAREJA[tipos[0]];
+    // Sin límite de precio, el tope es lo que cuesta el primero y un poco más
+    const tope = Math.min(max, uno.total * 1.25);
+    const otros = puntuar(t2, candidatos(todos, t2, { ...r, energia: r.energia ?? "bateria", tipos: [tipos[0], t2], presupuesto: tope / 100 }), r);
+    // El pack de radar + faro ya trae la delantera
+    const pares = conjuntos([altaDos.map((c) => c.items[0]).filter((x) => x.a.specs.position !== "combo"), podar(otros)], [tipos[0], t2], r, tope, t2 === "radar" ? otros : radares);
+    const par = mejor(pares.filter((c) => c.items[1].cumple >= RADAR_VALE), (c) => c.items[0].cumple * 0.65 + c.items[1].cumple * 0.35 + (mismaMarca(c) ? 0.05 : 0));
+    if (par) { dos = par; extra = true; }
+  }
+  dos ??= mejor(altaDos.filter((c) => c.total <= 0.85 * uno.total), (c) => c.cumple + (mismaMarca(c) ? 0.05 : 0));
+
+  // 3. El listo: cumple el 80 % o más y cuesta claramente menos que el segundo
+  const limite = 0.9 * (dos ? suma(dos.items.slice(0, tipos.length).map((x) => x.a.precio!)) : uno.total);
+  // Como mucho dos de la misma marca
+  const repetida = dos && dos.items[0].a.marcaSlug === uno.items[0].a.marcaSlug ? uno.items[0].a.marcaSlug : null;
+  const tres = mejor(cs.filter((c) => c.items[0].a.marcaSlug !== repetida && c.total <= limite && c.cumple >= MINIMO * uno.cumple && distinto(c, uno, dos)), (c) => valor(c) * (mismaMarca(c) ? 1.03 : 1));
+
+  const elegidas = [opcion("completo", uno), ...(dos ? [opcion("equilibrado", dos, extra, uno)] : []), ...(tres ? [opcion("listo", tres, false, uno)] : [])];
+
+  // Si alguna falta, se rellena hasta tres con lo que mejor cumple de lo que queda. Se afloja por orden: otra marca que cumpla el
+  // 80 %; dos de la misma; la regla de las marcas de radar (sale con su aviso); tres de la misma; y, si busca varias cosas, repetir
+  // la primera con otra compañía. Al final, los que publican pocos datos
+  const vistos = [uno, dos, tres].filter((c): c is Conjunto => !!c);
+  const libres = tipos.includes("radar") && elegidas.length < 3 ? conjuntos(puntuados.map((xs) => podar(xs)), tipos, { ...r, llevas: undefined }, max, []) : [];
+  const pocos = elegidas.length < 3 ? conjuntos(puntuados.map((xs) => podar(xs, true)), tipos, { ...r, llevas: undefined }, max, []) : [];
+  const deMarca = (x: Conjunto) => vistos.filter((v) => v.items[0].a.marcaSlug === x.items[0].a.marcaSlug).length;
+  const nuevo = (x: Conjunto) => distinto(x, ...vistos);
+  const otraCompania = (x: Conjunto) => tipos.length > 1 && vistos.every((v) => x.items.some((y, k) => y.a.modeloId !== v.items[k]?.a.modeloId));
+  const pasadas: [Conjunto[], (x: Conjunto) => boolean][] = [
+    [cs, (x) => nuevo(x) && !deMarca(x) && x.cumple >= MINIMO * uno.cumple], [cs, (x) => nuevo(x) && deMarca(x) < 2], [libres, (x) => nuevo(x) && deMarca(x) < 2],
+    [cs, nuevo], [libres, nuevo], [cs, otraCompania], [libres, otraCompania], [pocos, nuevo], [pocos, otraCompania],
+  ];
+  for (const [xs, vale] of pasadas) {
+    while (elegidas.length < 3) {
+      const c = mejor(xs.filter(vale), (x) => x.cumple + (mismaMarca(x) ? 0.05 : 0));
+      if (!c) break;
+      vistos.push(c);
+      elegidas.push(opcion("otra", c, false, uno));
+    }
+  }
+  if (elegidas.length > 1) elegidas[0].motivo = motivoDe(elegidas, tipos, r);
+  return elegidas;
 }
 
 /** Cuántos quedan con lo respondido (contador de la guía) */
-export function quedan(todos: Accesorio[], r: RespuestasAcc) {
-  return todos.filter((a) => r.tipos.includes(a.tipo) && enPresupuesto(a, r.presupuesto)).length;
-}
+export const quedan = (todos: Accesorio[], r: RespuestasAcc) => r.tipos.reduce((s, t) => s + candidatos(todos, t, r).length, 0);
+
+/** Claves de specs que usan el recomendador y la línea «de un vistazo» de la tarjeta. Si se usa una nueva, añadirla */
+export const SPECS_GUIA = [
+  "alimentacion", "barometric_altimeter", "battery", "battery_hours", "battery_kind", "battery_model", "brake_light", "bundle_sensors", "camera", "climb_profile", "connectivity",
+  "controls_radar", "controls_trainer", "daylight_visible_km", "ebike", "ebike_powered", "elevation_graph", "has_gps", "lumens_estimado", "lumens_max", "maps", "modes_table", "montaje",
+  "multiband", "position", "positioning_type", "radar_range_m", "rerouting", "screen", "screen_size_in", "screen_touch", "screen_type", "sensors_supported",
+  "structured_workouts", "tier_interno", "turn_by_turn", "water_rating",
+];
+
+/** Un producto con solo lo que viaja al navegador */
+export const specsGuia = (s: S): S => Object.fromEntries(SPECS_GUIA.filter((k) => s[k] != null).map((k) => [k, k === "modes_table" ? recortarModos(s[k]) : s[k]]));

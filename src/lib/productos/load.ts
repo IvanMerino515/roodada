@@ -1,7 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
-import { supabase } from "../supabase/server";
+import { reintentar, supabase } from "../supabase/server";
 import { CATEGORIAS_PRODUCTO, familiaDe } from "./familias";
 import { precioDe, type OfertaBruta } from "./precio";
 import { alternativas, deLaMarca, hermanos, otrasVersiones } from "./relacionados";
@@ -29,9 +29,11 @@ export async function getProductos(): Promise<Producto[]> {
   const db = supabase();
   const vs: V[] = [];
   for (let desde = 0; ; desde += 1000) {
-    let q = db.from("variants").select(COLS).in("models.categories.slug", [...CATEGORIAS_PRODUCTO]);
-    if (!sinPublicar()) q = q.eq("is_published", true);
-    const { data, error } = await q.order("id").range(desde, desde + 999);
+    const { data, error } = await reintentar(() => {
+      let q = db.from("variants").select(COLS).in("models.categories.slug", [...CATEGORIAS_PRODUCTO]);
+      if (!sinPublicar()) q = q.eq("is_published", true);
+      return q.order("id").range(desde, desde + 999);
+    });
     if (error) throw new Error(`productos: ${error.message}`);
     vs.push(...((data ?? []) as unknown as V[]));
     if (!data || data.length < 1000) break;
@@ -41,12 +43,15 @@ export async function getProductos(): Promise<Producto[]> {
   const relojes = vs.filter((v) => v.models.categories.slug === "electronica-relojes").map((v) => v.id);
   const [ofs, fotos, tallas] = await Promise.all([
     Promise.all(tandas(ids).map((t) =>
-      db.from("offers")
+      reintentar(() => db.from("offers")
         .select("id,variant_id,final_price_cents,in_stock,url,affiliate_url,original_currency,original_price_minor,last_checked_at,stores(name,shipping_note)")
-        .eq("is_active", true).in("variant_id", t))),
-    Promise.all(tandas(ids).map((t) => db.from("media").select("variant_id,source_url,sort_order").eq("kind", "foto").in("variant_id", t).order("sort_order"))),
-    Promise.all(tandas(relojes).map((t) => db.from("variant_sizes").select("variant_id,size_label").in("variant_id", t))),
+        .eq("is_active", true).in("variant_id", t)))),
+    Promise.all(tandas(ids).map((t) => reintentar(() => db.from("media").select("variant_id,source_url,sort_order").eq("kind", "foto").in("variant_id", t).order("sort_order")))),
+    Promise.all(tandas(relojes).map((t) => reintentar(() => db.from("variant_sizes").select("variant_id,size_label").in("variant_id", t)))),
   ]);
+  // Sin esto, un corte dejaría productos sin precio o sin foto durante un día y sin avisar
+  const fallo = [...ofs, ...fotos, ...tallas].find((r) => r.error)?.error;
+  if (fallo) throw new Error(`productos: ${fallo.message}`);
   const porVariante = new Map<number, OfertaBruta[]>();
   for (const r of ofs) for (const o of (r.data ?? []) as unknown as O[]) {
     const st = Array.isArray(o.stores) ? o.stores[0] : o.stores;
