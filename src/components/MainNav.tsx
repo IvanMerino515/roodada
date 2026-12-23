@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Icon } from "../../design-system/react";
 import type { Menu } from "@/lib/landings";
+import { Buscador } from "./Buscador";
 
 type Panel = "bicis" | "accesorios" | "marcas" | null;
 
@@ -101,6 +102,15 @@ export function MainNav({ menu }: { menu: Menu | null }) {
         <li className="border-l border-current">
           <Link href="/cuaderno" aria-current={en("/cuaderno") ? "page" : undefined} className={cell}>Cuaderno</Link>
         </li>
+        {/* Buscador: caja con sugerencias a partir de 1280 px; entre 1024 y 1280, la lupa lleva a /buscar (no cabe) */}
+        <li className="border-l border-current hidden xl:flex items-center px-2">
+          <Buscador id="q-cabecera" className="w-[18rem]" />
+        </li>
+        <li className="border-l border-current xl:hidden">
+          <Link href="/buscar" aria-label="Buscar" aria-current={en("/buscar") ? "page" : undefined} className={cell}>
+            <Icon name="search" size={18} />
+          </Link>
+        </li>
         <li className="border-l border-current">
           <Link
             href="/guia"
@@ -113,6 +123,9 @@ export function MainNav({ menu }: { menu: Menu | null }) {
       </ul>
 
       {/* Móvil */}
+      <Link href="/buscar" aria-label="Buscar" aria-current={en("/buscar") ? "page" : undefined} className={`lg:hidden border-l border-current ${cell}`}>
+        <Icon name="search" size={18} />
+      </Link>
       <button
         type="button"
         className={`lg:hidden border-l border-current ${cell}`}
@@ -223,6 +236,9 @@ export function MainNav({ menu }: { menu: Menu | null }) {
             <button type="button" className={`border-l border-border ${cell}`} onClick={() => { setMovil(false); trigger.current?.focus(); }} autoFocus>
               Cerrar <Icon name="close" size={18} />
             </button>
+          </div>
+          <div className="px-2 py-1.5 border-b border-border">
+            <Buscador id="q-movil" alIr={() => setMovil(false)} />
           </div>
           <Link href="/guia" aria-current={en("/guia") ? "page" : undefined} className="font-display text-h4 uppercase flex items-center justify-between px-2 min-h-8 bg-choice text-on-choice border-b border-border">
             {acc.length ? "Recomiéndame una bici o un accesorio" : "Recomiéndame una bici"} <Icon name="arrow-right" size={20} />
