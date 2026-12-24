@@ -90,6 +90,7 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/0978/0169/9702", // Withings
       "/s/files/1/1036/9777/6981", // Look
       "/s/files/1/0489/7642/9207", // Amazfit
+      "/s/files/1/0651/4992/7604", // Mibro (relojes)
     ],
   },
   { host: "cdn.olightstore.es", rutas: ["/image"] }, // Olight España
