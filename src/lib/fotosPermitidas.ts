@@ -54,6 +54,8 @@ export const FOTOS: WebFotos[] = [
   { host: "images.pondigital.solutions" }, // BBB
   { host: "magicshine-shop.com" }, // Magicshine
   { host: "bumm.de" }, // Busch & Müller (luces)
+  { host: "i02.appmifile.com" }, // Xiaomi (relojes)
+  { host: "i05.appmifile.com" }, // Xiaomi (relojes)
   // Dominios compartidos: solo la ruta de cada marca
   {
     host: "cdn.shopify.com",
@@ -104,15 +106,15 @@ export const FOTOS: WebFotos[] = [
  * Next admite como mucho 50 patrones (error «Array must contain at most 50 element(s)», 2-12-2026): por eso
  * va UN patrón por web y, si tiene varias rutas, juntas con llaves «{ruta1,ruta2}/**» (picomatch, el mismo
  * que usa Next; probado: solo pasan esas carpetas completas, igual que antes). */
-export const remotePatterns = FOTOS.map(({ host, rutas }) =>
-  rutas
-    ? {
-        protocol: "https" as const,
-        hostname: host,
-        pathname: rutas.length === 1 ? `${rutas[0]}/**` : `{${rutas.join(",")}}/**`,
-      }
-    : { protocol: "https" as const, hostname: host },
-);
+export const remotePatterns = [
+  // Las webs sin ruta van juntas en un solo patrón, para no pasar de los 50 de Next
+  { protocol: "https" as const, hostname: `{${FOTOS.filter((f) => !f.rutas).map((f) => f.host).join(",")}}` },
+  ...FOTOS.flatMap(({ host, rutas }) =>
+    rutas
+      ? [{ protocol: "https" as const, hostname: host, pathname: rutas.length === 1 ? `${rutas[0]}/**` : `{${rutas.join(",")}}/**` }]
+      : [],
+  ),
+];
 
 /** ¿Se puede mostrar esta foto? (misma regla que remotePatterns) */
 export function fotoPermitida(url: string): boolean {
