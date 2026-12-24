@@ -100,6 +100,7 @@ export const FOTOS: WebFotos[] = [
   { host: "cdn11.bigcommerce.com", rutas: ["/s-socd7uniqk", "/s-y6rxtt0m81"] },
   { host: "embed.widencdn.net", rutas: ["/img/dorelrl"] }, // Cannondale (Dorel)
   { host: "media.ffycdn.net", rutas: ["/eu/moustache-bikes"] }, // Moustache
+  { host: "lh3.googleusercontent.com" }, // Google / Fitbit (relojes)
 ];
 
 /** Patrones para images.remotePatterns de Next: «/ruta/**» en los compartidos.
