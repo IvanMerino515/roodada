@@ -2,7 +2,7 @@
 // con «tren o metro» salían híbridas y eléctricas de 20 kg porque ser plegable era solo un punto más de la nota).
 // Si alguna bici del presupuesto lo cumple, solo entran esas; si ninguna, entran todas y se avisa de por qué.
 import type { Bike } from "../catalog/types";
-import { terrenoFor, usoCiudad, type Answers } from "./questions";
+import { terrenosDe, usoCiudad, type Answers, type TerrenoKey } from "./questions";
 
 /** Peso de la bici: el oficial o, si la marca no lo publica, el estimado */
 export const weightOf = (b: Bike) => b.weightG ?? b.weightEstimate?.grams ?? null;
@@ -39,7 +39,15 @@ const ligeraParaCargar = (b: Bike) => {
 };
 
 export function requisitoFor(a: Answers): Requisito | null {
-  const t = terrenoFor(a);
+  const reqs = terrenosDe(a).map((t) => requisitoDe(a, t)).filter((x) => x !== null);
+  if (reqs.length < 2 || reqs[0].key === reqs[1].key) return reqs[0] ?? requisitoDe(a);
+  // Dos terrenos con requisito (montaña): vale la que cumpla cualquiera de los dos
+  const [x, y] = reqs;
+  const label = `${x.label} o ${y.label}`;
+  return { key: `${x.key}-${y.key}`, label, niveles: [{ label, test: (b) => [x, y].some((q) => q.niveles.at(-1)!.test(b)) }] };
+}
+
+function requisitoDe(a: Answers, t?: TerrenoKey): Requisito | null {
   if (t === "tren" || (usoCiudad(a.uso) && a.guardar === "escaleras")) {
     return {
       key: "cargar",

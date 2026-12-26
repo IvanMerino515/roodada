@@ -27,8 +27,8 @@ export default function TransparencyPage() {
           Quitamos las bicis que no encajan: otro uso, eléctrica o no según lo que pidas, por encima de tu presupuesto más
           un pequeño margen (un 10 % o 500 €, lo que sea menor), sin stock o sin una talla para tu altura (las de talla única
           sin alturas publicadas sí entran, avisando de que hay que probarlas). Si nos lo dices, también las que no tienen
-          algo que marcas como imprescindible (cambio electrónico, cuadro de carbono…), las de otra marca de grupo, las de
-          marcas que descartas y tu propia bici. Si una respuesta define el tipo de bici (plegable para el tren o el metro,
+          algo que marcas como imprescindible (cambio electrónico, cuadro de carbono…), las que no llevan el
+          grupo que pides (o uno superior de su marca) o los platos que pides, las de marcas que descartas y tu propia bici. Si una respuesta define el tipo de bici (plegable para el tren o el metro,
           de carga, la suspensión de tu tipo de montaña, portabultos para viajar con alforjas), solo entran las que lo
           cumplen; si ninguna lo cumple en tu presupuesto, te lo decimos y te enseñamos desde cuánto hay.
         </li>
@@ -37,13 +37,16 @@ export default function TransparencyPage() {
           comodidad, ligereza, componentes, autonomía…, según tu tipo de ciclista, lo que elijas y lo que respondes sobre
           tu terreno, tus trayectos o tu bici actual). Si la marca no publica el peso, usamos el estimado y lo indicamos.
           Si no has pedido gastar poco, cuenta también que aproveche tu presupuesto. Si se pasa de tu presupuesto, baja
-          un 15 %.
+          un 15 %. Puedes elegir dos usos o dos terrenos que vayan juntos: entran las bicis de los dos usos y suma lo que pide cada
+          terreno.
         </li>
         <li>
           Te enseñamos de 3 a 5, una por modelo, cada una con su papel: la que más encaja y, según el caso, la más cómoda o
           la más deportiva, la que te ahorra dinero y una que se pasa un poco de tu presupuesto solo si a cambio gana algo
           claro (mejor gama, cambio electrónico, menos peso…). Todas caben en tu presupuesto salvo esa, y cada una lleva lo
-          que tiene a favor y en contra frente a las demás.
+          que tiene a favor y en contra frente a las demás. Si solo encajan una o dos (o ninguna), añadimos la más barata de
+          las que se pasan hasta un 15 % del presupuesto y alguna de tu presupuesto a la que le falta algo de lo que pediste
+          como imprescindible; va marcada como «Te encajaría si…» y dice qué le falta.
         </li>
       </ol>
 

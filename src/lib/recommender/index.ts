@@ -1,16 +1,15 @@
 // recommend(): filtros duros → puntuación → una versión por modelo → papeles (de 3 a 5 bicis) → a favor y en contra.
 import type { Bike } from "../catalog/types";
 import { explainAll, type Explanation } from "./explain";
-import { filterCandidates, funnelCounts } from "./filters";
-import type { Answers } from "./questions";
+import { faltaDe, filterCandidates, funnelCounts } from "./filters";
 import { effectivePriorities, scoreCandidates, type Scored } from "./score";
 import { mineFrom } from "./mine";
-import { BUDGET } from "./questions";
+import { BUDGET, type Answers } from "./questions";
 import { nivelFor, requisitoFor, weightIsEstimated, weightOf } from "./requisitos";
-import { MAX_PER_MODEL, RESULTS, ROLES } from "./weights";
+import { CASI, MAX_PER_MODEL, RESULTS, ROLES } from "./weights";
 
 /** El papel de cada bici en los resultados: por qué está en la lista */
-export type RoleKey = "encaja" | "estira" | "comoda" | "deportiva" | "ahorro" | "otra";
+export type RoleKey = "encaja" | "estira" | "comoda" | "deportiva" | "ahorro" | "otra" | "casi";
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
   encaja: "La que más encaja",
@@ -19,6 +18,7 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   deportiva: "La más deportiva",
   ahorro: "La que te ahorra dinero",
   otra: "También encaja",
+  casi: "Te encajaría si…",
 };
 
 export type Recommendation = Scored & Explanation & { role: RoleKey };
@@ -134,10 +134,43 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
   const taken = (r: Scored) => picks.some((p) => p.r.bike.modelId === r.bike.modelId);
   const top = pool[0];
 
+  /**
+   * Con una o dos bicis (o ninguna) se completa la lista (Edgar, 26-12-2026): la más barata de las que cumplen todo pero
+   * se pasan hasta un 15 %, y las del presupuesto que incumplen lo mínimo de sus imprescindibles («Te encajaría si…»).
+   */
+  const completar = () => {
+    if (!picks.some((p) => p.role === "estira")) {
+      const limite = answers.presupuesto * (1 + BUDGET.pocasPct);
+      const over = scoreCandidates(filterCandidates(bikes, answers, mine.modelId ?? undefined, limite), answers, mine.ref)
+        .filter((r) => r.overBudget && meets(r) && !taken(r))
+        .sort((x, y) => x.bike.priceCents - y.bike.priceCents)[0];
+      if (over) picks.push({ r: over, role: "estira" });
+    }
+    const sinPedir = { ...answers, imprescindibles: [], grupo: [], platos: undefined };
+    const casi = scoreCandidates(filterCandidates(bikes, sinPedir, mine.modelId ?? undefined), answers, mine.ref)
+      .map((r) => ({ ...r, falta: faltaDe(r.bike, answers) }))
+      .filter((r) => !r.overBudget && r.falta.length > 0 && meets(r))
+      .sort((x, y) => x.falta.length - y.falta.length || byScore(x, y));
+    let n = 0;
+    for (const r of casi) {
+      if (picks.length >= CASI.total || n >= CASI.max) break;
+      if (taken(r)) continue;
+      picks.push({ r, role: "casi" });
+      n++;
+    }
+  };
+  const resultado = (): RecommendResult => ({
+    results: explainAll(picks.map((p) => p.r), picks.map((p) => p.role), answers, mine),
+    requisito,
+    matched: inBudget.length,
+    funnel,
+  });
+
   if (!top) {
-    // Nada cabe en el presupuesto: solo lo que se pasa un poco, si lo hay
-    const over = firstOfModel(overPool).slice(0, RESULTS.min);
-    return { results: explainAll(over, over.map(() => "estira" as const), answers, mine), requisito, matched: 0, funnel };
+    // Nada cabe en el presupuesto: lo que se pasa un poco, si lo hay, y lo que casi cumple
+    for (const r of firstOfModel(overPool).slice(0, RESULTS.min)) picks.push({ r, role: "estira" });
+    completar();
+    return resultado();
   }
   picks.push({ r: top, role: "encaja" });
   const close = (r: Scored) => r.score >= top.score - ROLES.gap;
@@ -173,17 +206,8 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
     picks.push({ r, role: "otra" });
   }
 
-  return {
-    results: explainAll(
-      picks.map((p) => p.r),
-      picks.map((p) => p.role),
-      answers,
-      mine,
-    ),
-    requisito,
-    matched: inBudget.length,
-    funnel,
-  };
+  if (pool.length < RESULTS.min) completar();
+  return resultado();
 }
 
 export { answersToSearch, parseAnswers } from "./questions";

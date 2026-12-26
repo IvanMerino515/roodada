@@ -1,7 +1,7 @@
 // Filtros duros: uso, eléctrica, presupuesto (hasta el margen de «Si estiras un poco»), stock, que exista talla
-// y, para avanzado y experto, los imprescindibles, la marca del grupo, las marcas descartadas y su propia bici.
+// y, para avanzado y experto, los imprescindibles, el grupo (o superior), los platos, las marcas descartadas y su propia bici.
 import type { Bike } from "../catalog/types";
-import { BUDGET, GRUPOS, USES, type Answers, type ImprescindibleKey } from "./questions";
+import { BUDGET, GRUPOS, grupoFor, platoFor, USES, type Answers, type GrupoKey, type ImprescindibleKey, type PlatosKey } from "./questions";
 import { fitSize, type SizeFit } from "./sizing";
 
 export type Candidate = { bike: Bike; sizeFit: SizeFit; overBudget: boolean };
@@ -28,18 +28,49 @@ export const HAS: Record<ImprescindibleKey, (b: Bike) => boolean> = {
   tubeless: (b) => b.specs.tubeless === true,
 };
 
-/** Imprescindibles, marca del grupo y marcas descartadas. `currentModelId`: su bici no se le recomienda */
-export function matchesPreferences(bike: Bike, a: Answers, currentModelId?: number) {
-  if (currentModelId !== undefined && bike.modelId === currentModelId) return false;
-  if ((a.imprescindibles ?? []).some((k) => !HAS[k](bike))) return false;
-  const grupos = (a.grupo ?? []).map((g) => GRUPOS[g]);
-  if (grupos.length && !grupos.includes(bike.specs.groupsetBrand as (typeof grupos)[number])) return false;
-  if ((a.descartar ?? []).includes(bike.brandSlug)) return false;
-  return true;
+/** Si la bici lleva ese grupo o uno superior de su marca (o, si solo se pide la marca, cualquiera de ella) */
+export function hasGrupo(b: Bike, k: GrupoKey) {
+  const g = GRUPOS[k];
+  return "incluye" in g ? (g.incluye as readonly (string | null)[]).includes(b.specs.groupset) : b.specs.groupsetBrand === g.marca;
 }
 
-export function filterCandidates(bikes: Bike[], a: Answers, currentModelId?: number): Candidate[] {
-  const limitCents = budgetLimit(a.presupuesto) * 100;
+/** Si lleva esos platos. Sin dato publicado, no: no podemos decir que cumple */
+export function hasPlatos(b: Bike, k: PlatosKey) {
+  const { chainrings, drivetrain } = b.specs;
+  if (k !== "uno" && k !== "dos") return chainrings === k;
+  // La medida manda sobre «1x/2x»: hay fichas con un solo plato de 40 marcadas como 2x
+  const n = chainrings ? chainrings.split("/").length : Number(/^([123])x$/.exec(drivetrain ?? "")?.[1] ?? 0);
+  return k === "uno" ? n === 1 : n > 1;
+}
+
+/** Lo que pidió como imprescindible y esta bici no tiene, dicho con lo que lleva («cambio mecánico», «platos 50/34») */
+export function faltaDe(b: Bike, a: Pick<Answers, "uso" | "imprescindibles" | "grupo" | "platos">): string[] {
+  const s = b.specs;
+  const no: Record<ImprescindibleKey, string> = {
+    electronico: s.shifting === "mecanico" ? "cambio mecánico" : "un cambio que la marca no detalla",
+    carbono: b.frameMaterial ? `cuadro de ${b.frameMaterial === "mixto" ? "varios materiales" : b.frameMaterial}` : "un cuadro de material sin publicar",
+    potenciometro: "que no lleve potenciómetro",
+    hidraulico: s.brakes === "disco_mecanico" ? "frenos de disco mecánicos" : s.brakes === "llanta" ? "frenos de llanta" : "frenos que la marca no publica como hidráulicos",
+    tubeless: "ruedas que la marca no publica como tubeless",
+  };
+  const out = (a.imprescindibles ?? []).filter((k) => !HAS[k](b)).map((k) => no[k]);
+  const grupos = grupoFor(a);
+  if (grupos.length && !grupos.some((g) => hasGrupo(b, g))) out.push(s.groupset ? `grupo ${s.groupset}` : "un grupo que la marca no publica");
+  const platos = platoFor(a);
+  if (platos && !hasPlatos(b, platos))
+    out.push(s.chainrings ? `${s.chainrings.includes("/") ? "platos" : "un solo plato de"} ${s.chainrings}` : platos === "dos" && s.drivetrain === "1x" ? "monoplato" : platos === "uno" && s.drivetrain ? "más de un plato" : "platos que la marca no publica");
+  return out;
+}
+
+/** Imprescindibles, grupo, platos y marcas descartadas. `currentModelId`: su bici no se le recomienda */
+export function matchesPreferences(bike: Bike, a: Answers, currentModelId?: number) {
+  if (currentModelId !== undefined && bike.modelId === currentModelId) return false;
+  if ((a.descartar ?? []).includes(bike.brandSlug)) return false;
+  return !faltaDe(bike, a).length;
+}
+
+export function filterCandidates(bikes: Bike[], a: Answers, currentModelId?: number, limitEur = budgetLimit(a.presupuesto)): Candidate[] {
+  const limitCents = limitEur * 100;
   const out: Candidate[] = [];
   for (const bike of bikes) {
     // En infantil no se pregunta por motor: no hay eléctricas infantiles
@@ -74,7 +105,7 @@ export function funnelCounts(bikes: Bike[], a: Partial<Answers>) {
     list = list.filter((b) => fitSize(b.sizes, a.altura!, undefined, { unica: true }) !== null);
     counts.altura = list.length;
   }
-  if (a.imprescindibles?.length || a.grupo?.length || a.descartar?.length) {
+  if (a.imprescindibles?.length || a.grupo?.length || a.platos || a.descartar?.length) {
     list = list.filter((b) => matchesPreferences(b, a as Answers));
     counts.preferencias = list.length;
   }

@@ -24,7 +24,7 @@ export async function WhyForYou({ bike, searchParams }: { bike: Bike; searchPara
       <header className="bg-choice text-on-choice flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2 py-2 border-b border-border">
         <h2 id="para-ti" className="font-display text-h2 uppercase leading-none">Por qué es para ti</h2>
         <p className="eyebrow num">
-          {ROLE_LABELS[r.role]} · {index + 1} de {results.length} · Encaje {r.score}/100
+          {ROLE_LABELS[r.role]} · {index + 1} de {results.length}{r.falta ? "" : ` · Encaje ${r.score}/100`}
         </p>
       </header>
       <div className="lg:grid lg:grid-cols-12">

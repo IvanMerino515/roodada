@@ -16,6 +16,8 @@ export type Specs = {
   shiftingSystem: "di2" | "axs" | "eps" | "electronico_otro" | null;
   speeds: number | null;
   drivetrain: string | null;
+  /** Dientes de los platos («50/34», «40»); null si la marca no los publica */
+  chainrings: string | null;
   brakes: string | null;
   suspension: "rigida" | "delantera" | "doble" | null;
   travelFrontMm: number | null;

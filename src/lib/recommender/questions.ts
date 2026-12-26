@@ -22,10 +22,33 @@ export const USES = {
   ciudad: { label: "Ciudad y desplazamientos", hint: "Ir al trabajo, recados, día a día", category: "bici-urbana", disciplines: ["urbana", "cargo", "plegable"], audience: "todos" },
   // Paseo también con urbanas (30-11-2026): para pasear tranquilo valen las cómodas de ciudad, no solo las de trekking
   paseo: { label: "Viajes y paseos", hint: "Rutas tranquilas, cicloturismo", category: "bici-urbana", disciplines: ["trekking", "urbana"], audience: "todos" },
+  // Dos usos a la vez (26-12-2026, ver USOS_DOBLES): no sale como opción, sale al marcar los dos
+  "ciudad-paseo": { label: "Ciudad y paseos", hint: "", category: "bici-urbana", disciplines: ["urbana", "cargo", "plegable", "trekking"], audience: "doble" },
   infantil: { label: "Para un niño o niña", hint: "Según su altura", category: "bici-infantil", disciplines: ["infantil"], audience: "todos" },
-} as const satisfies Record<string, { label: string; hint: string; category: Category; disciplines: Discipline[]; audience: "basico" | "detallado" | "todos" }>;
+} as const satisfies Record<string, { label: string; hint: string; category: Category; disciplines: Discipline[]; audience: "basico" | "detallado" | "todos" | "doble" }>;
 
 export type UseKey = keyof typeof USES;
+
+/** Usos compatibles, que se pueden marcar a la vez (Edgar, 26-12-2026): la pareja es otro uso, con las bicis de los dos */
+const USOS_DOBLES: Partial<Record<UseKey, readonly [UseKey, UseKey]>> = {
+  carretera: ["carretera-rapida", "carretera-comoda"],
+  montana: ["montana-suave", "montana-tecnica"],
+  "ciudad-paseo": ["ciudad", "paseo"],
+};
+/** Si esa opción está marcada, sola o en pareja */
+export const usoMarcado = (uso: UseKey | undefined, k: UseKey) => uso === k || Boolean(uso && USOS_DOBLES[uso]?.includes(k));
+/** El uso que queda al pulsar una opción: la quita, la suma a la que había si van juntas, o la cambia */
+export function pulsarUso(uso: UseKey | undefined, k: UseKey): UseKey | undefined {
+  if (uso === k) return undefined;
+  const pareja = uso && USOS_DOBLES[uso];
+  if (pareja?.includes(k)) return pareja.find((x) => x !== k);
+  return (Object.keys(USOS_DOBLES) as UseKey[]).find((d) => uso && USOS_DOBLES[d]!.includes(uso) && USOS_DOBLES[d]!.includes(k)) ?? k;
+}
+/** «Carretera rápida y carretera larga y cómoda» si marcó las dos; al novato, «Carretera» */
+export function usoLabel(uso: UseKey, nivel?: LevelKey): string {
+  const pareja = nivel && isDetailed(nivel) && uso !== "ciudad-paseo" ? USOS_DOBLES[uso] : undefined;
+  return pareja ? `${USES[pareja[0]].label} + ${USES[pareja[1]].label.toLowerCase()}` : USES[uso].label;
+}
 
 export const ELECTRIC = { si: "Sí, eléctrica", no: "No, sin motor", igual: "Me da igual" } as const;
 export type ElectricKey = keyof typeof ELECTRIC;
@@ -54,16 +77,17 @@ export const PRIORITIES = {
   ahorro: { label: "Gastar lo menos posible", hint: "Dejar margen en el presupuesto" },
   versatilidad: { label: "Versatilidad", hint: "Cubiertas anchas, sirve para más terrenos" },
   autonomia: { label: "Autonomía", hint: "Batería grande", onlyElectric: true },
-  ciudad: { label: "Lista para ciudad", hint: "Luces, guardabarros, portabultos, caballete", onlyUses: ["ciudad", "paseo"] },
+  ciudad: { label: "Lista para ciudad", hint: "Luces, guardabarros, portabultos, caballete", onlyUses: ["ciudad", "paseo", "ciudad-paseo"] },
 } as const;
 export type PriorityKey = keyof typeof PRIORITIES;
 
 export const MAX_PRIORITIES = 2;
 /**
  * Presupuesto solo para la bici (en el futuro, accesorios aparte: bundles). Las recomendaciones usan hasta el 100 %;
- * solo «Si estiras un poco» puede pasarse, como mucho un 10 % o 500 €, lo que sea menor.
+ * solo «Si estiras un poco» puede pasarse, como mucho un 10 % o 500 €, lo que sea menor. Si solo encajan una o dos, hasta
+ * un 15 % (`pocasPct`, Edgar, 26-12-2026).
  */
-export const BUDGET = { min: 200, max: 15000, step: 100, stretchPct: 0.1, stretchMaxEur: 500 } as const;
+export const BUDGET = { min: 200, max: 15000, step: 100, stretchPct: 0.1, stretchMaxEur: 500, pocasPct: 0.15 } as const;
 export const HEIGHT = { min: 90, max: 215 } as const;
 /** Entrepierna: opcional, solo para avanzado y experto */
 export const INSEAM = { min: 40, max: 110 } as const;
@@ -324,18 +348,41 @@ export function terrenosFor(uso?: UseKey): Partial<Record<TerrenoKey, TerrenoDef
       return TERRENOS_CIUDAD;
     case "paseo":
       return TERRENOS_PASEO;
+    case "ciudad-paseo":
+      return { ...TERRENOS_CIUDAD, ...TERRENOS_PASEO };
     default:
       return {};
   }
 }
 /** Se pregunta en todos los usos menos infantil, a todos los niveles */
 export const terrenoApplies = (uso?: UseKey) => Object.keys(terrenosFor(uso)).length > 0;
-/** El terreno solo cuenta si es una opción de su uso (p. ej., «llano» no vale en montaña) */
-export const terrenoFor = (a: { uso?: UseKey; terreno?: TerrenoKey }) =>
-  a.terreno && a.terreno in terrenosFor(a.uso) ? a.terreno : undefined;
+const MONTANA_ORDEN = Object.keys(TERRENOS_MONTANA);
+/**
+ * Terrenos que se pueden marcar a la vez (Edgar, 26-12-2026). «Un poco de todo» va solo; en montaña, solo los vecinos
+ * (de XC a enduro no hay una bici para los dos); plegable y de carga, solo con ir por ciudad: definen el tipo de bici.
+ */
+export function terrenosCompatibles(x: TerrenoKey, y: TerrenoKey) {
+  if (x === y || x === "polivalente" || y === "polivalente") return false;
+  const [i, j] = [x, y].map((t) => MONTANA_ORDEN.indexOf(t));
+  if (i >= 0 || j >= 0) return i >= 0 && j >= 0 && Math.abs(i - j) === 1;
+  const ciudad = (t: TerrenoKey) => t === "cortos" || t === "diario";
+  const define = (t: TerrenoKey) => t === "tren" || t === "carga";
+  return (!define(x) || ciudad(y)) && (!define(y) || ciudad(x));
+}
+/** Los terrenos que cuentan: los de su uso (p. ej., «llano» no vale en montaña) y, si son dos, que vayan juntos */
+export function terrenosDe(a: { uso?: UseKey; terreno?: TerrenoKey; terreno2?: TerrenoKey }): TerrenoKey[] {
+  const [x, y] = [a.terreno, a.terreno2].filter((t): t is TerrenoKey => t !== undefined && t in terrenosFor(a.uso));
+  return !x ? [] : y && terrenosCompatibles(x, y) ? [x, y] : [x];
+}
+/** Lo que queda al pulsar un terreno: lo quita, lo suma si va con el que había, o lo cambia */
+export function pulsarTerreno(actuales: TerrenoKey[], k: TerrenoKey): { terreno?: TerrenoKey; terreno2?: TerrenoKey } {
+  const ultimo = actuales.at(-1);
+  const [terreno, terreno2] = actuales.includes(k) ? actuales.filter((t) => t !== k) : ultimo && terrenosCompatibles(ultimo, k) ? [ultimo, k] : [k];
+  return { terreno, terreno2 };
+}
 export function terrenoTitle(uso?: UseKey) {
   if (uso === "montana" || uso === "montana-suave" || uso === "montana-tecnica") return "¿Qué tipo de montaña haces?";
-  if (uso === "ciudad") return "¿Cómo la vas a usar?";
+  if (uso === "ciudad" || uso === "ciudad-paseo") return "¿Cómo la vas a usar?";
   if (uso === "paseo") return "¿Qué tipo de rutas haces?";
   return "¿Por dónde ruedas sobre todo?";
 }
@@ -350,9 +397,82 @@ export const IMPRESCINDIBLES = {
 } as const;
 export type ImprescindibleKey = keyof typeof IMPRESCINDIBLES;
 
-/** Marca del grupo de transmisión (vacío = cualquiera) */
-export const GRUPOS = { shimano: "Shimano", sram: "SRAM", campagnolo: "Campagnolo" } as const;
+/**
+ * Grupo de transmisión que busca (vacío = cualquiera). Edgar, 26-12-2026: si pide Ultegra, ve Ultegra o superior si
+ * entra en su presupuesto. `incluye`: ese grupo y los superiores de su marca; sin `incluye`, toda la marca.
+ */
+type GrupoDef = { label: string; marca: "Shimano" | "SRAM" | "Campagnolo"; incluye?: readonly string[] };
+export const GRUPOS = {
+  shimano: { label: "Shimano", marca: "Shimano" },
+  sram: { label: "SRAM", marca: "SRAM" },
+  campagnolo: { label: "Campagnolo", marca: "Campagnolo" },
+  // Carretera
+  "shimano-105": { label: "Shimano 105", marca: "Shimano", incluye: ["Shimano 105", "Shimano Ultegra", "Shimano Dura-Ace"] },
+  "shimano-ultegra": { label: "Shimano Ultegra", marca: "Shimano", incluye: ["Shimano Ultegra", "Shimano Dura-Ace"] },
+  "shimano-dura-ace": { label: "Shimano Dura-Ace", marca: "Shimano", incluye: ["Shimano Dura-Ace"] },
+  // Gravel (la base no distingue las series 400, 600 y 800 de GRX)
+  "shimano-grx": { label: "Shimano GRX", marca: "Shimano", incluye: ["Shimano GRX"] },
+  // Carretera y gravel
+  "sram-apex": { label: "SRAM Apex", marca: "SRAM", incluye: ["SRAM Apex", "SRAM Rival", "SRAM Force", "SRAM Red"] },
+  "sram-rival": { label: "SRAM Rival", marca: "SRAM", incluye: ["SRAM Rival", "SRAM Force", "SRAM Red"] },
+  "sram-force": { label: "SRAM Force", marca: "SRAM", incluye: ["SRAM Force", "SRAM Red"] },
+  "sram-red": { label: "SRAM Red", marca: "SRAM", incluye: ["SRAM Red"] },
+  // Montaña
+  "shimano-deore": { label: "Shimano Deore", marca: "Shimano", incluye: ["Shimano Deore", "Shimano SLX", "Shimano XT", "Shimano XTR"] },
+  "shimano-slx": { label: "Shimano SLX", marca: "Shimano", incluye: ["Shimano SLX", "Shimano XT", "Shimano XTR"] },
+  "shimano-xt": { label: "Shimano XT", marca: "Shimano", incluye: ["Shimano XT", "Shimano XTR"] },
+  "shimano-xtr": { label: "Shimano XTR", marca: "Shimano", incluye: ["Shimano XTR"] },
+  "sram-70": { label: "SRAM Eagle 70", marca: "SRAM", incluye: ["SRAM Eagle 70", "SRAM Eagle 90", "SRAM GX", "SRAM X0", "SRAM XX", "SRAM XX SL"] },
+  "sram-gx": { label: "SRAM GX o Eagle 90", marca: "SRAM", incluye: ["SRAM GX", "SRAM Eagle 90", "SRAM X0", "SRAM XX", "SRAM XX SL"] },
+  "sram-x0": { label: "SRAM X0", marca: "SRAM", incluye: ["SRAM X0", "SRAM XX", "SRAM XX SL"] },
+  "sram-xx": { label: "SRAM XX", marca: "SRAM", incluye: ["SRAM XX", "SRAM XX SL"] },
+} as const satisfies Record<string, GrupoDef>;
 export type GrupoKey = keyof typeof GRUPOS;
+const esMarca = (k: GrupoKey) => !("incluye" in GRUPOS[k]);
+
+/** Hay grupos por encima que también entran («Ultegra o superior») */
+export const superior = (k: GrupoKey) => ((GRUPOS[k] as GrupoDef).incluye?.length ?? 0) > 1;
+
+/** Los grupos que se ofrecen en cada uso. En ciudad y paseo, solo la marca: mandan los bujes internos y CUES */
+export function gruposFor(uso?: UseKey): GrupoKey[] {
+  switch (uso && USES[uso].category) {
+    case "bici-carretera":
+      return ["shimano-105", "shimano-ultegra", "shimano-dura-ace", "sram-rival", "sram-force", "sram-red", "campagnolo"];
+    case "bici-gravel":
+      return ["shimano-grx", "sram-apex", "sram-rival", "sram-force", "sram-red", "campagnolo"];
+    case "bici-mtb":
+      return ["shimano-deore", "shimano-slx", "shimano-xt", "shimano-xtr", "sram-70", "sram-gx", "sram-x0", "sram-xx"];
+    default:
+      return ["shimano", "sram", "campagnolo"];
+  }
+}
+/** Los que pidió y valen para su uso (Ultegra no cuenta si cambia a montaña). La marca sola vale siempre: enlaces de antes */
+export const grupoFor = (a: { uso?: UseKey; grupo?: GrupoKey[] }) =>
+  (a.grupo ?? []).filter((k) => esMarca(k) || gruposFor(a.uso).includes(k));
+
+/**
+ * Platos que busca (Edgar, 26-12-2026): una medida exacta y obligatoria, como el resto de imprescindibles. Las de SRAM van
+ * aparte: sus cassettes empiezan en 10 dientes, así que con platos más pequeños dan un desarrollo parecido (48/10 = 4,8 y
+ * 52/11 = 4,7), pero no son la misma medida. En gravel, uno o dos; en montaña casi todo es monoplato y no se pregunta.
+ */
+export const PLATOS = {
+  "50/34": { label: "50/34", hint: "Compactos: los más fáciles para subir" },
+  "52/36": { label: "52/36", hint: "Intermedios: para subir y rodar" },
+  "54/40": { label: "54/40", hint: "Grandes: para rodar rápido" },
+  "46/33": { label: "46/33", hint: "De SRAM: desarrollo parecido a 50/34" },
+  "48/35": { label: "48/35", hint: "De SRAM: desarrollo parecido a 52/36" },
+  "50/37": { label: "50/37", hint: "De SRAM: desarrollo parecido a 54/40" },
+  uno: { label: "Monoplato", hint: "Más sencillo: sin desviador delantero" },
+  dos: { label: "Dos platos", hint: "Más marchas y menos salto entre ellas" },
+} as const;
+export type PlatosKey = keyof typeof PLATOS;
+export function platosFor(uso?: UseKey): PlatosKey[] {
+  const c = uso && USES[uso].category;
+  return c === "bici-carretera" ? ["50/34", "52/36", "54/40", "46/33", "48/35", "50/37"] : c === "bici-gravel" ? ["uno", "dos"] : [];
+}
+/** Los platos solo cuentan si son una opción de su uso */
+export const platoFor = (a: { uso?: UseKey; platos?: PlatosKey }) =>
+  a.platos && platosFor(a.uso).includes(a.platos) ? a.platos : undefined;
 
 /** Geometría de tu bici actual (mm), para el experto */
 export const STACK = { min: 450, max: 700 } as const;
@@ -380,7 +500,7 @@ export const GUARDAR = {
   escaleras: { label: "Hay que subirla por escaleras", hint: "O llevarla en el tren o a la oficina" },
 } as const;
 export type GuardarKey = keyof typeof GUARDAR;
-export const usoCiudad = (uso?: UseKey) => uso === "ciudad" || uso === "paseo";
+export const usoCiudad = (uso?: UseKey) => uso === "ciudad" || uso === "paseo" || uso === "ciudad-paseo";
 
 /** Eléctrica: km por salida, para cruzarlo con la autonomía que publica la marca */
 export const SALIDA_KM = [30, 60, 100, 150] as const;
@@ -400,6 +520,7 @@ export const answersSchema = z.object({
   stack: z.coerce.number().int().min(STACK.min).max(STACK.max).optional(),
   reach: z.coerce.number().int().min(REACH.min).max(REACH.max).optional(),
   terreno: z.enum(keys(TERRENOS)).optional(),
+  terreno2: z.enum(keys(TERRENOS)).optional(),
   // Su bici si no está en el catálogo
   mibici: z.string().trim().min(2).max(60).optional(),
   mipeso: z.coerce.number().min(MI_PESO.min).max(MI_PESO.max).optional(),
@@ -407,6 +528,7 @@ export const answersSchema = z.object({
   mielec: z.enum(["si"]).optional(),
   imprescindibles: z.array(z.enum(keys(IMPRESCINDIBLES))).default([]),
   grupo: z.array(z.enum(keys(GRUPOS))).default([]),
+  platos: z.enum(keys(PLATOS)).optional(),
   descartar: z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(30).default([]),
   // Fase 3 (según el uso)
   km: z.enum(keys(KM_DIA)).optional(),
@@ -437,12 +559,14 @@ export function parseAnswers(params: Record<string, string | string[] | undefine
     stack: one(params.stack) || undefined,
     reach: one(params.reach) || undefined,
     terreno: one(params.terreno) || undefined,
+    terreno2: one(params.terreno2) || undefined,
     mibici: one(params.mibici) || undefined,
     mipeso: one(params.mipeso) || undefined,
     migrupo: one(params.migrupo) || undefined,
     mielec: one(params.mielec) || undefined,
     imprescindibles: list(params.imprescindibles),
     grupo: list(params.grupo),
+    platos: one(params.platos) || undefined,
     descartar: list(params.descartar),
     km: one(params.km) || undefined,
     cuestas: one(params.cuestas) || undefined,
@@ -466,7 +590,7 @@ export function answersToSearch(a: Answers): string {
   });
   if (a.prioridades.length) p.set("prioridades", a.prioridades.join(","));
   if (a.entrepierna) p.set("entrepierna", String(a.entrepierna));
-  for (const k of ["bici", "stack", "reach", "terreno", "mibici", "mipeso", "migrupo", "mielec", "km", "cuestas", "guardar", "salida"] as const) if (a[k]) p.set(k, String(a[k]));
+  for (const k of ["bici", "stack", "reach", "terreno", "terreno2", "mibici", "mipeso", "migrupo", "mielec", "km", "cuestas", "guardar", "salida", "platos"] as const) if (a[k]) p.set(k, String(a[k]));
   for (const k of ["imprescindibles", "grupo", "descartar"] as const) if (a[k]?.length) p.set(k, a[k]!.join(","));
   return p.toString();
 }

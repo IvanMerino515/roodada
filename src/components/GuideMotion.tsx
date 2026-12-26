@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ELECTRIC, USES, type Answers } from "@/lib/recommender/questions";
+import { ELECTRIC, usoLabel, type Answers } from "@/lib/recommender/questions";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fmt = (n: number) => n.toLocaleString("es-ES", { useGrouping: "always" });
@@ -60,7 +60,7 @@ function funnelSteps(funnel: Record<string, number>, a: Partial<Answers>): Step[
     steps.push({ n: funnel.electrica, label: e[a.electrica] });
   }
   if (funnel.presupuesto !== undefined) steps.push({ n: funnel.presupuesto, label: "en tu presupuesto" });
-  if (funnel.uso !== undefined && a.uso) steps.push({ n: funnel.uso, label: `para ${USES[a.uso].label.toLowerCase()}` });
+  if (funnel.uso !== undefined && a.uso) steps.push({ n: funnel.uso, label: `para ${usoLabel(a.uso, a.nivel).toLowerCase()}` });
   if (funnel.altura !== undefined && a.altura) steps.push({ n: funnel.altura, label: `con talla para ${a.altura} cm` });
   return steps.filter((s) => typeof s.n === "number");
 }

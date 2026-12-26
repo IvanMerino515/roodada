@@ -158,6 +158,83 @@ describe("fase 2: avanzado y experto", () => {
     }
   });
 
+  it("si pide Ultegra, salen Ultegra o Dura-Ace, dentro del presupuesto", () => {
+    const { results } = recommend(bikes, { ...base, presupuesto: 9000, grupo: ["shimano-ultegra"] }, 9999);
+    const grupos = new Set(results.map((r) => r.bike.specs.groupset));
+    expect([...grupos].sort()).toEqual(["Shimano Dura-Ace", "Shimano Ultegra"]);
+    const lista = recommend(bikes, { ...base, presupuesto: 9000, grupo: ["shimano-ultegra"] }).results;
+    for (const r of lista) if (r.role !== "estira") expect(r.bike.priceCents).toBeLessThanOrEqual(9000 * 100);
+    for (const r of results) if (r.bike.specs.groupset === "Shimano Dura-Ace") expect(r.pros.join(" ")).not.toMatch(/superior al Shimano Dura-Ace/);
+  });
+
+  it("un grupo de otro uso no cuenta (Ultegra en montaña)", () => {
+    const mtb: Answers = { ...base, uso: "montana-suave" };
+    expect(recommend(bikes, { ...mtb, grupo: ["shimano-ultegra"], platos: "50/34" }).results).toEqual(recommend(bikes, mtb).results);
+  });
+
+  it("los platos son obligatorios y exactos; sin medida publicada, no sale", () => {
+    const con = bikes.map((b, i) => ({ ...b, specs: { ...b.specs, chainrings: [null, "50/34", "52/36", "48/35"][i % 4] } }));
+    const r = recommend(con, { ...base, platos: "52/36" }).results;
+    expect(r.length).toBeGreaterThan(0);
+    for (const x of r) {
+      expect(x.bike.specs.chainrings).toBe("52/36");
+      expect(x.pros).toContain("Platos 52/36, como pediste");
+    }
+  });
+
+  it("en gravel, un solo plato publicado es monoplato aunque la ficha diga 2x", () => {
+    const con = bikes.map((b) => ({ ...b, specs: { ...b.specs, chainrings: "40", drivetrain: "2x" } }));
+    const g: Answers = { ...base, uso: "gravel" };
+    expect(recommend(con, { ...g, platos: "uno" }).results.length).toBeGreaterThan(0);
+    expect(recommend(con, { ...g, platos: "dos" }).matched).toBe(0);
+  });
+
+  it("dos usos que van juntos son las bicis de los dos; al quitar uno queda el otro", async () => {
+    const { pulsarUso, usoLabel } = await import("../questions");
+    expect(pulsarUso("carretera-rapida", "carretera-comoda")).toBe("carretera");
+    expect(pulsarUso("carretera", "carretera-rapida")).toBe("carretera-comoda");
+    expect(pulsarUso("ciudad", "paseo")).toBe("ciudad-paseo");
+    expect(pulsarUso("carretera-rapida", "gravel")).toBe("gravel");
+    expect(pulsarUso("gravel", "gravel")).toBeUndefined();
+    expect(usoLabel("carretera", "avanzado")).toMatch(/rápida \+ carretera larga/);
+    const n = (uso: Answers["uso"]) => recommend(bikes, { ...base, uso }).matched;
+    expect(n("carretera")).toBe(n("carretera-rapida") + n("carretera-comoda"));
+  });
+
+  it("dos terrenos suman lo que pide cada uno; los que no van juntos no", async () => {
+    const { effectivePriorities, recorridoFor } = await import("../score");
+    const { pulsarTerreno, terrenosDe } = await import("../questions");
+    const p = effectivePriorities({ ...base, nivel: "avanzado", terreno: "puertos", terreno2: "llano" });
+    expect(p.has("ligereza") && p.has("aero")).toBe(true);
+    expect(terrenosDe({ uso: "gravel", terreno: "polivalente", terreno2: "llano" })).toEqual(["polivalente"]);
+    expect(pulsarTerreno(["puertos", "llano"], "grupeta")).toEqual({ terreno: "llano", terreno2: "grupeta" });
+    expect(pulsarTerreno(["xc"], "descenso")).toEqual({ terreno: "descenso", terreno2: undefined });
+    const mtb: Answers = { ...base, uso: "montana", terreno: "xc", terreno2: "trail" };
+    expect(recorridoFor(mtb)?.range).toEqual([80, 150]);
+    expect(recommend(bikes, mtb).matched).toBeGreaterThanOrEqual(recommend(bikes, { ...mtb, terreno2: undefined }).matched);
+  });
+
+  it("con una o dos que encajan, completa con la que se pasa hasta un 15 % y con «Te encajaría si…»", () => {
+    const pool = recommend(bikes, { ...base, imprescindibles: ["carbono"] }, 9999).results.filter((r) => !r.overBudget);
+    // Solo una del presupuesto y una un 14 % más cara llevan 54/40
+    const [una, cara] = pool.map((r) => r.bike);
+    const con = bikes.map((b) => ({
+      ...b,
+      priceCents: b.id === cara.id ? base.presupuesto * 114 : b.priceCents,
+      specs: { ...b.specs, chainrings: b.id === una.id || b.id === cara.id ? "54/40" : "50/34" },
+    }));
+    const { results, matched } = recommend(con, { ...base, platos: "54/40" });
+    expect(matched).toBe(1);
+    expect(results.map((r) => r.role)).toEqual(["encaja", "estira", "casi", "casi"]);
+    expect(results[1].bike.id).toBe(cara.id);
+    for (const r of results.slice(2)) {
+      expect(r.bike.priceCents).toBeLessThanOrEqual(base.presupuesto * 100);
+      expect(r.falta).toEqual(["platos 50/34"]);
+      expect(r.why).toMatch(/si aceptas platos 50\/34/);
+      expect(r.pros.join(" ")).not.toMatch(/como pediste/);
+    }
+  });
+
   it("con su bici actual: no se la recomienda y compara con ella", () => {
     const mine = bikes.find((b) => b.category === "bici-carretera" && b.weightG !== null && b.sizes.some((z) => z.stackMm && z.reachMm))!;
     const { results } = recommend(bikes, { ...base, bici: mine.slug });
@@ -214,15 +291,15 @@ describe("fase 3: según el uso", () => {
 
 describe("terreno en todos los usos", () => {
   it("cada uso (menos infantil) tiene sus opciones y no se mezclan", async () => {
-    const { terrenoApplies, terrenosFor, terrenoFor } = await import("../questions");
+    const { terrenoApplies, terrenosDe, terrenosFor } = await import("../questions");
     expect(terrenoApplies("infantil")).toBe(false);
     for (const uso of ["carretera", "gravel", "montana", "montana-suave", "montana-tecnica", "ciudad", "paseo"] as const) {
       expect(terrenoApplies(uso)).toBe(true);
       for (const t of Object.values(terrenosFor(uso))) expect(t!.info).toHaveLength(3);
     }
-    expect(terrenoFor({ uso: "paseo", terreno: "competicion" })).toBeUndefined();
-    expect(terrenoFor({ uso: "montana-tecnica", terreno: "xc" })).toBeUndefined();
-    expect(terrenoFor({ uso: "montana", terreno: "enduro" })).toBe("enduro");
+    expect(terrenosDe({ uso: "paseo", terreno: "competicion" })).toEqual([]);
+    expect(terrenosDe({ uso: "montana-tecnica", terreno: "xc" })).toEqual([]);
+    expect(terrenosDe({ uso: "montana", terreno: "enduro" })).toEqual(["enduro"]);
   });
 
   it("montaña: enduro pide recorrido largo y tija telescópica", async () => {

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const params = Object.fromEntries(Object.entries(all).filter(([k]) => !(LISTS as readonly string[]).includes(k)));
   const lists = Object.fromEntries(LISTS.filter((k) => all[k]).map((k) => [k, all[k].split(",").filter(Boolean)]));
   const parsed = answersSchema
-    .pick({ uso: true, electrica: true, presupuesto: true, altura: true, nivel: true })
+    .pick({ uso: true, electrica: true, presupuesto: true, altura: true, nivel: true, platos: true })
     .partial()
     .safeParse(params);
   const parsedLists = listsSchema.safeParse(lists);

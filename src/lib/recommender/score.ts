@@ -1,5 +1,5 @@
 // Puntuación 0–100 de cada candidata (docs/data/ANALISIS.md §7).
-import { terrenoFor, usoCiudad, type Answers, type PriorityKey, type TerrenoKey } from "./questions";
+import { TERRENOS, terrenosDe, usoCiudad, type Answers, type PriorityKey, type TerrenoKey } from "./questions";
 import { componentsScore } from "./quality";
 import { percentile, sortedValues } from "./percentile";
 import type { Candidate } from "./filters";
@@ -36,6 +36,14 @@ export const TRAVEL: Partial<Record<TerrenoKey, [number, number]>> = {
   descenso: [180, 220],
 };
 
+/** El recorrido que pide su terreno; con dos, el que va de uno a otro */
+export function recorridoFor(a: Answers): { range: [number, number]; label: string } | null {
+  const ts = terrenosDe(a).filter((t) => TRAVEL[t]);
+  if (!ts.length) return null;
+  const rs = ts.map((t) => TRAVEL[t]!);
+  return { range: [Math.min(...rs.map((r) => r[0])), Math.max(...rs.map((r) => r[1]))], label: ts.map((t) => TERRENOS[t].label.toLowerCase()).join(" y ") };
+}
+
 /** La geometría de referencia (su bici actual en su talla, o la que nos dio) */
 export type Reference = { stackMm: number | null; reachMm: number | null };
 
@@ -47,6 +55,8 @@ export type Scored = Candidate & {
   coverage: number;
   confidence: "alta" | "media" | "baja";
   uprightPct: number | null;
+  /** «Te encajaría si…»: lo que pidió y no tiene (faltaDe) */
+  falta?: string[];
   /** Holgura sobre el tubo con la entrepierna dada (mm); null sin entrepierna o sin standover */
   clearanceMm: number | null;
 };
@@ -69,59 +79,60 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
     out.set(k, Math.max(out.get(k) ?? 0, PRIORITY_WEIGHT.elegida));
   };
 
-  // Terreno: solo cuenta si es una opción de su uso
-  const terreno = terrenoFor(a);
-  // Quien dice que va en grupeta o compite quiere postura deportiva: la comodidad que le da su nivel (novato y
-  // curioso) no la bloquea; si la ha elegido él, se respeta
-  if ((terreno === "grupeta" || terreno === "competicion") && !a.prioridades.includes("comodidad")) out.delete("comodidad");
-  // Carretera y gravel
-  if (terreno === "puertos") said("ligereza");
-  if (terreno === "llano") said("aero");
-  if (terreno === "grupeta") {
-    said("rendimiento");
-    said("componentes");
-  }
-  if (terreno === "polivalente") {
-    // Equilibrada: comodidad para muchas horas y cubiertas anchas; nada de postura de competición
-    out.delete("rendimiento");
-    said("comodidad");
-    said("versatilidad");
-  }
-  if (terreno === "competicion") {
-    said("rendimiento");
-    said("ligereza");
-    said("potencia");
-  }
+  // Terreno: solo cuentan los de su uso; con dos, suma lo que pide cada uno
+  for (const terreno of terrenosDe(a)) {
+    // Quien dice que va en grupeta o compite quiere postura deportiva: la comodidad que le da su nivel (novato y
+    // curioso) no la bloquea; si la ha elegido él, se respeta
+    if ((terreno === "grupeta" || terreno === "competicion") && !a.prioridades.includes("comodidad")) out.delete("comodidad");
+    // Carretera y gravel
+    if (terreno === "puertos") said("ligereza");
+    if (terreno === "llano") said("aero");
+    if (terreno === "grupeta") {
+      said("rendimiento");
+      said("componentes");
+    }
+    if (terreno === "polivalente") {
+      // Equilibrada: comodidad para muchas horas y cubiertas anchas; nada de postura de competición
+      out.delete("rendimiento");
+      said("comodidad");
+      said("versatilidad");
+    }
+    if (terreno === "competicion") {
+      said("rendimiento");
+      said("ligereza");
+      said("potencia");
+    }
 
-  // Montaña
-  if (terreno === "xc") {
-    said("ligereza");
-    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
-  }
-  if (terreno === "trail") {
-    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
-    add("telescopica");
-  }
-  if (terreno === "enduro") {
-    out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
-    said("telescopica");
-  }
-  if (terreno === "descenso") out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
-  // Ciudad
-  if (terreno === "cortos") said("comodidad");
-  if (terreno === "diario") said("ciudad");
-  if (terreno === "carga") said("cargo");
-  if (terreno === "tren") {
-    said("plegable");
-    said("cargable");
-  }
-  // Viajes y paseos
-  if (terreno === "tranquilo") said("comodidad");
-  if (terreno === "viasverdes") said("versatilidad");
-  if (terreno === "alforjas") said("alforjas");
-  if (terreno === "rutalarga") {
-    said("comodidad");
-    add("ligereza");
+    // Montaña
+    if (terreno === "xc") {
+      said("ligereza");
+      out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    }
+    if (terreno === "trail") {
+      out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+      add("telescopica");
+    }
+    if (terreno === "enduro") {
+      out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+      said("telescopica");
+    }
+    if (terreno === "descenso") out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    // Ciudad
+    if (terreno === "cortos") said("comodidad");
+    if (terreno === "diario") said("ciudad");
+    if (terreno === "carga") said("cargo");
+    if (terreno === "tren") {
+      said("plegable");
+      said("cargable");
+    }
+    // Viajes y paseos
+    if (terreno === "tranquilo") said("comodidad");
+    if (terreno === "viasverdes") said("versatilidad");
+    if (terreno === "alforjas") said("alforjas");
+    if (terreno === "rutalarga") {
+      said("comodidad");
+      add("ligereza");
+    }
   }
 
   // Ciudad y paseo: km, cuestas y dónde la guarda
@@ -239,7 +250,7 @@ function partScore(
     case "plegable":
       return bike.category === "bici-urbana" ? (s.discipline === "plegable" ? 1 : 0) : null;
     case "recorrido": {
-      const range = TRAVEL[terrenoFor(a) as TerrenoKey];
+      const range = recorridoFor(a)?.range;
       const travel = travelOf(s);
       if (bike.category !== "bici-mtb" || !range || travel === null) return null;
       const [lo, hi] = range;

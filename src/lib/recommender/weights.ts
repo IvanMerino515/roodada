@@ -33,6 +33,9 @@ export const MAX_PER_MODEL = 1;
 /** Resultados de la guía: entre 3 y 5. Pasada la 3.ª, solo las que no se alejan más de maxGap puntos de la 1.ª */
 export const RESULTS = { min: 3, max: 5, maxGap: 10 } as const;
 
+/** Con menos de 3 que encajen: hasta 4 en total, de ellas 2 como mucho de «Te encajaría si…» */
+export const CASI = { total: 4, max: 2 } as const;
+
 /**
  * Papeles de los resultados (decisión de Edgar, 28-11-2026): «La que más encaja», «Si estiras un poco»,
  * «La más cómoda» (o «La más deportiva» si pidió comodidad) y «La que te ahorra dinero».

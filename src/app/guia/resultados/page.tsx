@@ -13,7 +13,7 @@ import { getCatalog } from "@/lib/catalog/load";
 import { eur, priceLabel } from "@/lib/format";
 import { recommend, ROLE_LABELS, type Recommendation, type RequisitoInfo } from "@/lib/recommender";
 import {
-  answersToSearch, CUESTAS, ELECTRIC, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, PRIORITIES, TERRENOS, USES, parseAnswers, type Answers,
+  answersToSearch, CUESTAS, ELECTRIC, grupoFor, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, platoFor, PLATOS, PRIORITIES, superior, TERRENOS, terrenosDe, usoLabel, parseAnswers, type Answers,
 } from "@/lib/recommender/questions";
 
 export const metadata: Metadata = {
@@ -66,6 +66,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           altura: alturaTramo(answers.altura),
           prioridades: answers.prioridades,
           terreno: answers.terreno ?? null,
+          terreno2: answers.terreno2 ?? null,
           imprescindibles: answers.imprescindibles ?? [],
           con_bici_actual: Boolean(answers.bici),
           requisito: requisito ? (requisito.nivel ? (requisito.relajado ? "relajado" : "cumple") : "ninguna") : null,
@@ -79,6 +80,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           {matched > shown
             ? `De ${matched} bicis que encajan contigo, estas son las ${shown} que mejor cumplen lo que nos has contado.`
             : `${matched} ${matched === 1 ? "bici encaja" : "bicis encajan"} con tus respuestas.`}{" "}
+          {results.some((r) => r.falta) && "Como son pocas, añadimos alguna que se queda cerca. "}
           Cada una con su papel, lo bueno y lo malo.
         </p>
       </div>
@@ -91,7 +93,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           <p className="col-span-4 md:col-span-6 font-display text-h2">Ninguna bici encaja con todo.</p>
           <p className="col-span-4 md:col-span-6 mt-2">
             Prueba a subir el presupuesto, a cambiar si la quieres eléctrica, a revisar tu altura
-            {answers.imprescindibles?.length || answers.grupo?.length || answers.descartar?.length ? " o a quitar algún imprescindible o descarte" : ""}.{" "}
+            {answers.imprescindibles?.length || answers.grupo?.length || answers.platos || answers.descartar?.length ? " o a quitar algún imprescindible o descarte" : ""}.{" "}
             <Link href="/guia" className="link">Cambiar respuestas</Link>
           </p>
         </div>
@@ -128,7 +130,7 @@ function Pick({ r, n, href, top }: { r: Recommendation; n: number; href: string;
       <div className="lg:col-span-4 p-2 md:p-3 grid gap-2 content-start border-b lg:border-b-0 lg:border-r border-border">
         {/* El papel de la bici en la lista y por qué está */}
         <p className={`eyebrow w-fit px-1 py-0.5 ${top ? "bg-white text-on-choice" : "bg-accent text-on-accent"}`}>
-          {ROLE_LABELS[r.role]} · <span className="num">{r.score}/100</span>
+          {ROLE_LABELS[r.role]}{!r.falta && <> · <span className="num">{r.score}/100</span></>}
         </p>
         <p className="text-small">{r.why}</p>
         <h2 id={`pick-${r.bike.id}`} className="font-display text-h3 uppercase leading-tight">
@@ -220,7 +222,7 @@ function Summary({ answers: a }: { answers: Answers }) {
     ["Roodador", LEVELS[a.nivel].label.replace("Roodador ", ""), LEVELS[a.nivel].label],
     ...(a.uso === "infantil" ? [] : [["Eléctrica", ELECTRIC[a.electrica], MOBILE_ELECTRIC[a.electrica]] as Item]),
     ["Hasta", eur(a.presupuesto * 100), `Hasta ${eur(a.presupuesto * 100)}`],
-    ["Uso", USES[a.uso].label],
+    ["Uso", usoLabel(a.uso, a.nivel)],
     ["Altura", `${a.altura} cm`, `Mides ${a.altura} cm`],
     ...(a.entrepierna ? [["Entrepierna", `${a.entrepierna} cm`, `entrepierna ${a.entrepierna} cm`] as Item] : []),
     ...(a.prioridades.length ? [["Prioridad", a.prioridades.map((p) => PRIORITIES[p].label).join(", ")] as Item] : []),
@@ -231,10 +233,11 @@ function Summary({ answers: a }: { answers: Answers }) {
     ...(a.bici ? [["Tu bici", "Comparada con la tuya", "Comparada con tu bici"] as Item] : []),
     ...(a.mibici ? [["Tu bici", a.mibici, `Comparada con tu ${a.mibici}`] as Item] : []),
     ...(a.stack && a.reach ? [["Geometría", `${a.stack} / ${a.reach} mm`, `Stack ${a.stack} / reach ${a.reach}`] as Item] : []),
-    ...(a.terreno ? [["Terreno", TERRENOS[a.terreno].label] as Item] : []),
-    ...((a.imprescindibles ?? []).length || (a.grupo ?? []).length
-      ? [["Imprescindible", [...(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k]), ...(a.grupo ?? []).map((k) => GRUPOS[k])].join(", ")] as Item]
+    ...(terrenosDe(a).length ? [["Terreno", terrenosDe(a).map((t) => TERRENOS[t].label).join(" + ")] as Item] : []),
+    ...((a.imprescindibles ?? []).length || grupoFor(a).length
+      ? [["Imprescindible", [...(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k]), ...grupoFor(a).map((k) => `${GRUPOS[k].label}${superior(k) ? " o superior" : ""}`)].join(", ")] as Item]
       : []),
+    ...(platoFor(a) ? [["Platos", PLATOS[platoFor(a)!].label, `Platos: ${PLATOS[platoFor(a)!].label.toLowerCase()}`] as Item] : []),
     ...((a.descartar ?? []).length ? [["Descartadas", `${a.descartar!.length} marcas`] as Item] : []),
   ];
   // En móvil, una línea de valores ("Novato · 1.500 € · Ciudad…") para no empujar las bicis bajo el pliegue;

@@ -4,15 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import {
-  answersToSearch, availablePriorities, BUDGET, CUESTAS, ELECTRIC, GRUPOS, GUARDAR, HEIGHT, IMPRESCINDIBLES, INSEAM, isDetailed, KM_DIA,
-  LEVELS, MAX_PRIORITIES, MI_PESO, PRIORITIES, REACH, SALIDA_KM, STACK, TERRENOS, terrenoApplies, terrenoFor, terrenosFor, terrenoTitle,
-  USES, usesFor, usoCiudad,
+  answersToSearch, availablePriorities, BUDGET, CUESTAS, ELECTRIC, grupoFor, GRUPOS, gruposFor, GUARDAR, HEIGHT, IMPRESCINDIBLES, INSEAM, isDetailed, KM_DIA,
+  LEVELS, MAX_PRIORITIES, MI_PESO, platoFor, PLATOS, platosFor, PRIORITIES, REACH, SALIDA_KM, STACK, superior, TERRENOS, terrenoApplies, terrenosCompatibles, terrenosDe, terrenosFor, terrenoTitle,
+  pulsarTerreno, pulsarUso, USES, usesFor, usoCiudad, usoLabel, usoMarcado,
   type Answers, type CuestasKey, type ElectricKey, type GrupoKey, type GuardarKey, type ImprescindibleKey, type KmDiaKey, type LevelKey,
-  type PriorityKey, type TerrenoKey, type UseKey,
+  type PlatosKey, type PriorityKey, type TerrenoKey, type UseKey,
 } from "@/lib/recommender/questions";
 import { track } from "@/lib/actividad/cliente";
 import { alturaTramo, presupuestoTramo, type Datos } from "@/lib/actividad/eventos";
 import { GROUPSETS } from "@/lib/recommender/tiers";
+import { Icon } from "../../design-system/react";
 import { AnimatedCount, CheckMark, SearchFunnel } from "./GuideMotion";
 import { startNavProgress } from "./NavProgress";
 
@@ -50,7 +51,7 @@ export function Guide() {
     }
   }, [step, vuelta]);
   // Qué hay para lo que busca: marcas, y cuántas bicis caben en el presupuesto con cada imprescindible
-  const opciones = useOpciones(step === "filtros", a.uso, a.electrica, a.presupuesto);
+  const opciones = useOpciones(step === "filtros", a.uso, a.electrica, a.presupuesto, a.grupo, a.imprescindibles);
   const [finding, startFinding] = useTransition();
   const index = STEPS.indexOf(step);
   // Hacia dónde entra la pregunta nueva: desde la derecha al avanzar, desde la izquierda al volver.
@@ -74,10 +75,10 @@ export function Guide() {
       : paso === "altura" ? alturaTramo(v.altura)
       : paso === "prioridades" ? (v.prioridades ?? [])
       : paso === "terreno"
-        ? { terreno: v.terreno ?? null, km: v.km ?? null, cuestas: v.cuestas ?? null, guardar: v.guardar ?? null, salida: v.salida ?? null }
+        ? { terreno: v.terreno ?? null, terreno2: v.terreno2 ?? null, km: v.km ?? null, cuestas: v.cuestas ?? null, guardar: v.guardar ?? null, salida: v.salida ?? null }
       // De su bici solo si la ha dicho, nunca cuál
       : paso === "tubici" ? { bici: Boolean(v.bici), geometria: Boolean(v.stack && v.reach) }
-      : paso === "filtros" ? { imprescindibles: v.imprescindibles ?? [], grupo: v.grupo ?? [], descartadas: v.descartar?.length ?? 0 }
+      : paso === "filtros" ? { imprescindibles: v.imprescindibles ?? [], grupo: v.grupo ?? [], platos: v.platos ?? null, descartadas: v.descartar?.length ?? 0 }
       : (v[paso] ?? null);
     track("guia_respuesta", { paso, valor, ...(paso === "altura" ? { entrepierna: v.entrepierna !== undefined } : {}) });
   };
@@ -117,7 +118,10 @@ export function Guide() {
     if (a.presupuesto && index >= STEPS.indexOf("presupuesto")) p.set("presupuesto", String(a.presupuesto));
     if (a.altura) p.set("altura", String(a.altura));
     if (a.imprescindibles?.length) p.set("imprescindibles", a.imprescindibles.join(","));
-    if (a.grupo?.length) p.set("grupo", a.grupo.join(","));
+    const grupo = grupoFor({ uso: a.uso, grupo: a.grupo });
+    if (grupo.length) p.set("grupo", grupo.join(","));
+    const platos = platoFor({ uso: a.uso, platos: a.platos });
+    if (platos) p.set("platos", platos);
     if (a.descartar?.length) p.set("descartar", a.descartar.join(","));
     const timer = setTimeout(() => {
       fetch(`/api/contador?${p}`, { signal: ctrl.signal })
@@ -129,7 +133,7 @@ export function Guide() {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [a.uso, a.electrica, a.presupuesto, a.altura, a.imprescindibles, a.grupo, a.descartar, index]);
+  }, [a.uso, a.electrica, a.presupuesto, a.altura, a.imprescindibles, a.grupo, a.platos, a.descartar, index]);
 
   const go = (next: Step) => {
     setDir(STEPS.indexOf(next) < index ? "atras" : "adelante");
@@ -146,8 +150,6 @@ export function Guide() {
   const skipped = (st: Step) =>
     ((st === "tubici" || st === "prioridades" || st === "filtros") && (!detailed || infantil)) ||
     (st === "terreno" && !terrenoApplies(a.uso));
-  // Con preguntas debajo, elegir terreno no pasa solo a la siguiente
-  const terrenoExtras = askCiudad || askSalida;
   /** La siguiente pregunta que toca, o null si esta es la última */
   const nextOf = (st: Step): Step | null => STEPS.slice(STEPS.indexOf(st) + 1).find((x) => !skipped(x)) ?? null;
   // Atrás = la entrada anterior del historial, que es siempre la pregunta anterior que viste
@@ -172,8 +174,10 @@ export function Guide() {
     if (skipped("tubici"))
       Object.assign(final, { bici: undefined, stack: undefined, reach: undefined, mibici: undefined, mipeso: undefined, migrupo: undefined, mielec: undefined });
     if (!expert && !final.mibici) Object.assign(final, { stack: undefined, reach: undefined });
-    final.terreno = terrenoFor(final);
-    if (skipped("filtros")) Object.assign(final, { imprescindibles: [], grupo: [], descartar: [] });
+    [final.terreno, final.terreno2] = terrenosDe(final);
+    final.grupo = grupoFor(final);
+    final.platos = platoFor(final);
+    if (skipped("filtros")) Object.assign(final, { imprescindibles: [], grupo: [], platos: undefined, descartar: [] });
     trackAnswer(step, final);
     track("guia_fin", {
       nivel: final.nivel ?? null,
@@ -187,11 +191,16 @@ export function Guide() {
     startFinding(() => router.push(`/guia/resultados?${answersToSearch(final as Answers)}`));
   };
 
+  // Con un terreno marcado, con cuáles se puede juntar
+  const [t1, t2] = terrenosDe(a);
+  const conT1 = t1 && !t2 ? (Object.keys(terrenosFor(a.uso)) as TerrenoKey[]).filter((k) => terrenosCompatibles(t1, k)) : [];
+  const pareja = conT1.length ? { t: t1, con: new Intl.ListFormat("es", { type: "disjunction" }).format(conT1.map((k) => `«${TERRENOS[k].label}»`)) } : null;
+
   const remaining = counts ? lastCount(counts.funnel) : null;
   const visible = STEPS.filter((st) => !skipped(st));
   const position = visible.indexOf(step);
   const answerOf = (st: Step): string | null => {
-    if (st === "uso") return index > STEPS.indexOf("uso") && a.uso ? USES[a.uso].label : null;
+    if (st === "uso") return index > STEPS.indexOf("uso") && a.uso ? usoLabel(a.uso, a.nivel) : null;
     if (st === "electrica") return a.electrica ? ELECTRIC[a.electrica] : null;
     if (st === "presupuesto") return index > STEPS.indexOf("presupuesto") && a.presupuesto ? eur(a.presupuesto) : null;
     if (st === "altura")
@@ -199,7 +208,7 @@ export function Guide() {
     if (st === "nivel") return a.nivel ? LEVELS[a.nivel].label : null;
     if (st === "terreno") {
       const bits = [
-        terrenoFor(a) ? TERRENOS[terrenoFor(a)!].label : null,
+        terrenosDe(a).map((t) => TERRENOS[t].label).join(" + "),
         a.km ? KM_DIA[a.km].label : null,
         a.cuestas ? CUESTAS[a.cuestas] : null,
         a.guardar ? GUARDAR[a.guardar].label : null,
@@ -210,7 +219,8 @@ export function Guide() {
     if (st === "tubici")
       return index > STEPS.indexOf("tubici") ? (biciLabel ?? a.mibici ?? (a.stack && a.reach ? `Stack ${a.stack} / reach ${a.reach}` : "Sin indicar")) : null;
     if (st === "filtros") {
-      const bits: string[] = [...(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k]), ...(a.grupo ?? []).map((k) => GRUPOS[k])];
+      const bits: string[] = [...(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k]), ...grupoFor(a).map((k) => GRUPOS[k].label)];
+      if (platoFor(a)) bits.push(`Platos: ${PLATOS[platoFor(a)!].label}`);
       if (a.descartar?.length) bits.push(`${a.descartar.length} marcas fuera`);
       return bits.length ? bits.join(", ") : null;
     }
@@ -278,8 +288,8 @@ export function Guide() {
                   onClick={() =>
                     choose(
                       isDetailed(k)
-                        ? { nivel: k, uso: a.uso && usesFor(k).includes(a.uso) ? a.uso : undefined }
-                        : { nivel: k, uso: a.uso && usesFor(k).includes(a.uso) ? a.uso : undefined, prioridades: [], entrepierna: undefined },
+                        ? { nivel: k, uso: a.uso && usesFor(k).some((u) => usoMarcado(a.uso, u)) ? a.uso : undefined }
+                        : { nivel: k, uso: a.uso && usesFor(k).some((u) => usoMarcado(a.uso, u)) ? a.uso : undefined, prioridades: [], entrepierna: undefined },
                       "electrica",
                     )
                   }
@@ -315,23 +325,26 @@ export function Guide() {
             />
             <p className="text-small">
               Solo para la bici: casco, luces y demás van aparte. Todas caben en tu presupuesto salvo «Si estiras un poco», que
-              puede pasarse hasta un 10 % (500 € como mucho) y va marcada.
+              puede pasarse hasta un 10 % (500 € como mucho) y va marcada; si solo encajan una o dos, hasta un 15 %.
             </p>
           </Question>
         )}
 
         {step === "uso" && (
           <Question title="¿Para qué la quieres?">
+            <p className="text-small">
+              Elige una, o dos si van juntas: {a.nivel && isDetailed(a.nivel) ? "las dos de carretera, las dos de montaña, o ciudad y paseos" : "ciudad y paseos"}.
+            </p>
             <Options>
               {usesFor(a.nivel ?? "novato").map((k, i) => (
                 <Option
                   key={k}
                   n={i + 1}
-                  selected={a.uso === k}
+                  selected={usoMarcado(a.uso, k)}
                   title={USES[k].label}
                   hint={USES[k].hint}
                   count={counts?.porUso[k]}
-                  onClick={() => choose({ uso: k }, "altura")}
+                  onClick={() => setA((p) => ({ ...p, uso: pulsarUso(p.uso, k) }))}
                 />
               ))}
             </Options>
@@ -413,20 +426,17 @@ export function Guide() {
 
         {step === "terreno" && (
           <Question title={terrenoTitle(a.uso)}>
+            <p className="text-small">Elige una, o dos si van juntas.{pareja && ` Con «${TERRENOS[pareja.t].label}» puedes sumar ${pareja.con}.`}</p>
             <Options>
               {(Object.entries(terrenosFor(a.uso)) as [TerrenoKey, (typeof TERRENOS)[TerrenoKey]][]).map(([k, t], i) => (
                 <TerrainOption
                   key={k}
                   n={i + 1}
-                  selected={a.terreno === k}
+                  selected={terrenosDe(a).includes(k)}
                   title={t.label}
                   hint={t.hint}
                   info={t.info[(vuelta + i) % t.info.length]}
-                  onClick={() =>
-                    terrenoExtras || nextOf("terreno") === null
-                      ? setA((p) => ({ ...p, terreno: p.terreno === k ? undefined : k }))
-                      : choose({ terreno: k }, nextOf("terreno")!)
-                  }
+                  onClick={() => setA((p) => ({ ...p, ...pulsarTerreno(terrenosDe(p), k) }))}
                 />
               ))}
             </Options>
@@ -476,7 +486,8 @@ export function Guide() {
         {step === "filtros" && (
           <Question title="¿Algo imprescindible o que descartes?">
             <p className="text-small">Opcional. Lo que marques como imprescindible es obligatorio: las bicis que no lo tengan no salen.</p>
-            <SubQuestion title="Imprescindible">
+            <div className="border-b border-border">
+            <Desplegable title="Equipamiento" elegido={(a.imprescindibles ?? []).map((k) => IMPRESCINDIBLES[k])}>
               {(Object.keys(IMPRESCINDIBLES) as ImprescindibleKey[]).map((k, i) => {
                 const on = a.imprescindibles?.includes(k) ?? false;
                 const d = opciones?.imprescindibles[k];
@@ -492,9 +503,13 @@ export function Guide() {
                   />
                 );
               })}
-            </SubQuestion>
-            <SubQuestion title="Marca del grupo" hint="Ninguna marcada = cualquiera.">
-              {(Object.keys(GRUPOS) as GrupoKey[]).map((k, i) => {
+            </Desplegable>
+            <Desplegable
+              title={gruposFor(a.uso).includes("shimano") ? "Marca del grupo" : "Grupo"}
+              hint={gruposFor(a.uso).includes("shimano") ? undefined : "Te enseñamos ese o uno superior de su marca, si entra en tu presupuesto."}
+              elegido={grupoFor(a).map((k) => `${GRUPOS[k].label}${superior(k) ? " o superior" : ""}`)}
+            >
+              {gruposFor(a.uso).map((k, i) => {
                 const d = opciones?.grupos[k];
                 const on = a.grupo?.includes(k) ?? false;
                 return (
@@ -502,15 +517,39 @@ export function Guide() {
                     key={k}
                     n={i + 1}
                     selected={on}
-                    title={GRUPOS[k]}
+                    title={GRUPOS[k].label}
                     count={on && d?.n === 0 ? undefined : d?.n}
-                    hint={d && d.n === 0 ? sinDisponibles(`grupo ${GRUPOS[k]}`, a.presupuesto, d.desde) : undefined}
+                    hint={d && d.n === 0 ? sinDisponibles(`grupo ${GRUPOS[k].label}`, a.presupuesto, d.desde) : undefined}
                     onClick={() => setA((p) => ({ ...p, grupo: toggle(p.grupo, k) }))}
                   />
                 );
               })}
-            </SubQuestion>
-            <BrandsOut brands={opciones?.marcas ?? null} value={a.descartar ?? []} onChange={(descartar) => setA((p) => ({ ...p, descartar }))} />
+            </Desplegable>
+            {platosFor(a.uso).length > 0 && (
+              <Desplegable title="Platos" hint="Elige una medida. Las marcas que no la publican no salen." elegido={platoFor(a) ? [PLATOS[platoFor(a)!].label] : []}>
+                {platosFor(a.uso).map((k, i) => {
+                  const d = opciones?.platos[k];
+                  const on = a.platos === k;
+                  return (
+                    <Option
+                      key={k}
+                      n={i + 1}
+                      selected={on}
+                      title={PLATOS[k].label}
+                      count={on && d?.n === 0 ? undefined : d?.n}
+                      hint={d && d.n === 0 ? sinDisponibles(`platos ${PLATOS[k].label.toLowerCase()}`, a.presupuesto, d.desde) : PLATOS[k].hint}
+                      onClick={() => setA((p) => ({ ...p, platos: p.platos === k ? undefined : k }))}
+                    />
+                  );
+                })}
+              </Desplegable>
+            )}
+            {opciones?.marcas.length ? (
+              <Desplegable title="Marcas que no quieres ver" vacio="Ninguna" elegido={opciones.marcas.filter((m) => a.descartar?.includes(m.slug)).map((m) => m.name)}>
+                <BrandsOut brands={opciones.marcas} value={a.descartar ?? []} onChange={(descartar) => setA((p) => ({ ...p, descartar }))} />
+              </Desplegable>
+            ) : null}
+            </div>
           </Question>
         )}
         </div>
@@ -542,6 +581,19 @@ export function Guide() {
                 onClick={() => {
                   trackAnswer("presupuesto", a);
                   go("uso");
+                }}
+              >
+                Siguiente <span aria-hidden="true">→</span>
+              </button>
+            )}
+            {step === "uso" && (
+              <button
+                type="button"
+                className="btn btn-solid"
+                disabled={!a.uso}
+                onClick={() => {
+                  trackAnswer("uso", a);
+                  go("altura");
                 }}
               >
                 Siguiente <span aria-hidden="true">→</span>
@@ -797,6 +849,23 @@ function SubQuestion({ title, hint, children }: { title: string; hint?: string; 
   );
 }
 
+/** Sección plegada del paso de imprescindibles: título grande y, sin abrirla, lo que llevas elegido */
+function Desplegable({ title, hint, elegido, vacio = "Cualquiera", children }: { title: string; hint?: string; elegido: string[]; vacio?: string; children: React.ReactNode }) {
+  return (
+    <details className="group/sec border-t border-border">
+      <summary className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 list-none [&::-webkit-details-marker]:hidden px-1 py-2 min-h-8 cursor-pointer hover:bg-white focus-inset">
+        <h2 className="text-h3 uppercase">{title}</h2>
+        <Icon name="chevron-down" size={24} className="transition-transform duration-200 ease-ds group-open/sec:rotate-180 motion-reduce:transition-none" />
+        <span className="col-span-2 text-small">
+          {elegido.length ? <span className="bg-choice text-on-choice font-semibold px-1 py-0.5 box-decoration-clone">{elegido.join(", ")}</span> : vacio}
+        </span>
+      </summary>
+      {hint && <p className="text-small px-1 pb-1">{hint}</p>}
+      <div className="grid pb-2">{children}</div>
+    </details>
+  );
+}
+
 type Manual = { nombre?: string; peso?: number; grupo?: string; electronico: boolean };
 
 /** Su bici actual: buscador en el catálogo y, si no está, la escribe él (nombre, peso, grupo y cambio) */
@@ -1023,11 +1092,12 @@ type Disp = { n: number; desde: number | null };
 type Opciones = {
   marcas: { slug: string; name: string; n: number }[];
   imprescindibles: Record<ImprescindibleKey, Disp>;
-  grupos: Record<GrupoKey, Disp>;
+  grupos: Partial<Record<GrupoKey, Disp>>;
+  platos: Partial<Record<PlatosKey, Disp>>;
 };
 
 /** Marcas y disponibilidad de cada imprescindible para lo que busca (solo se pide en el paso de filtros) */
-function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, presupuesto?: number): Opciones | null {
+function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, presupuesto?: number, grupo?: GrupoKey[], imprescindibles?: ImprescindibleKey[]): Opciones | null {
   const [data, setData] = useState<Opciones | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -1036,12 +1106,15 @@ function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, pre
     if (uso) p.set("uso", uso);
     if (electrica) p.set("electrica", electrica);
     if (presupuesto) p.set("presupuesto", String(presupuesto));
+    const grupos = grupoFor({ uso, grupo });
+    if (grupos.length) p.set("grupo", grupos.join(","));
+    if (imprescindibles?.length) p.set("imprescindibles", imprescindibles.join(","));
     fetch(`/api/bicis?${p}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: Opciones | null) => d && setData(d))
       .catch(() => {});
     return () => ctrl.abort();
-  }, [active, uso, electrica, presupuesto]);
+  }, [active, uso, electrica, presupuesto, grupo, imprescindibles]);
   return data;
 }
 
@@ -1052,12 +1125,9 @@ function sinDisponibles(que: string, presupuesto: number | undefined, desde: num
 }
 
 /** Marcas que no quiere ver: solo las que tienen bicis para lo que busca */
-function BrandsOut({ brands, value, onChange }: { brands: Opciones["marcas"] | null; value: string[]; onChange: (v: string[]) => void }) {
-  if (!brands?.length) return null;
+function BrandsOut({ brands, value, onChange }: { brands: Opciones["marcas"]; value: string[]; onChange: (v: string[]) => void }) {
   return (
-    <div className="grid gap-1">
-      <p className="eyebrow">Marcas que no quieres ver</p>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1 border-t border-border py-2">
         {brands.map((b) => {
           const on = value.includes(b.slug);
           return (
@@ -1073,7 +1143,6 @@ function BrandsOut({ brands, value, onChange }: { brands: Opciones["marcas"] | n
           );
         })}
       </div>
-    </div>
   );
 }
 
