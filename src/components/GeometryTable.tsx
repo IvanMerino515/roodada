@@ -145,7 +145,7 @@ export function GeometryTable({ geometry, highlight }: { geometry: BikeDetail["g
           <tr className="border-t border-border">
             <th scope="col" className="eyebrow text-left font-normal py-1 px-2">Talla</th>
             {geometry.map((s) => (
-              <th key={s.label} scope="col" className={`font-display text-body py-1 px-1 text-right ${s.label === highlight ? "bg-choice text-on-choice" : ""}`}>
+              <th key={s.label} scope="col" className={`font-display text-body py-1 px-1 text-right ${s.label === highlight ? "bg-surface text-text" : ""}`}>
                 {s.label}
               </th>
             ))}
@@ -164,7 +164,7 @@ export function GeometryTable({ geometry, highlight }: { geometry: BikeDetail["g
                 )}
               </th>
               {geometry.map((s) => (
-                <td key={s.label} className={`py-1 px-1 text-right font-mono ${s.label === highlight ? "bg-choice text-on-choice" : ""}`}>
+                <td key={s.label} className={`py-1 px-1 text-right font-mono ${s.label === highlight ? "bg-surface text-text" : ""}`}>
                   {s.values[key] ?? "–"}
                 </td>
               ))}

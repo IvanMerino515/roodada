@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
+import { normalizar, type Configurador } from "../configurador";
 import { DEFAULT_FORMULA, type QualityFormula } from "../recommender/quality";
 import { selectAll, supabase } from "../supabase/server";
 import {
@@ -431,6 +432,15 @@ export async function getBikeDetail(id: number): Promise<BikeDetail> {
     foreignPrice: foreignPrice((variant.data as { data_notes: string | null } | null)?.data_notes ?? null),
     otherOffers,
   };
+}
+
+/** Opciones que la marca deja elegir al comprar (variants.configurator); null si la bici no tiene configurador */
+export async function getConfigurador(id: number): Promise<Configurador | null> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("catalogo", `bici-${id}`);
+  const r = await retry(() => supabase().from("variants").select("configurator").eq("id", id).maybeSingle());
+  return normalizar((r.data as { configurator: unknown } | null)?.configurator);
 }
 
 type StoreRef = { name: string; slug: string; kind: string };

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { BarraPrecio, ConfiguradorProvider, FotosConfigurador, GeometriaElegida, MontajeElegido, Opciones, PrecioDePartida, Resumen } from "@/components/Configurador";
 import { Gallery } from "@/components/Gallery";
 import { GeometryTable, geometrySizeCount } from "@/components/GeometryTable";
 import { QualityBadge } from "@/components/QualityBadge";
@@ -10,7 +11,7 @@ import { SizeFinder } from "@/components/SizeFinder";
 import { WhyForYou } from "@/components/WhyForYou";
 import { specCount, SpecRow, SpecTable } from "@/components/SpecTable";
 import { BikeCard } from "@/components/BikeCard";
-import { getAlternatives, getBike, getBikeDetail, getSlugs } from "@/lib/catalog/load";
+import { getAlternatives, getBike, getBikeDetail, getConfigurador, getSlugs } from "@/lib/catalog/load";
 import { preguntasFicha } from "@/lib/fichaPreguntas";
 import { categoryPath } from "@/lib/landings";
 import { AFFILIATE_NOTICE } from "@/lib/legal";
@@ -19,6 +20,7 @@ import { TrackEvent } from "@/components/TrackEvent";
 import { bikeDescription, bikeTitle, breadcrumbJsonLd, productJsonLd } from "@/lib/seo";
 import { PriceChecked } from "@/components/PriceChecked";
 import { CATEGORY_LABEL, day, DISCIPLINE_LABEL, eur, NO_PRICE } from "@/lib/format";
+import { disposicion } from "@/lib/configurador";
 import { convertedHelp, otraTienda, priceOrigin, shortStore, tallasTexto } from "@/lib/priceOrigin";
 import { InfoTip } from "@/components/InfoTip";
 
@@ -134,8 +136,102 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
   const isBest = (key: string) => winner?.key === key;
   const alternativas = await getAlternatives(bike);
   const preguntas = preguntasFicha(bike, alternativas);
+  // Bicis que se montan a la carta. Sin oferta o sin el cambio a euros no se puede dar el precio: ficha normal
+  const leido = offer && (await getConfigurador(bike.id));
+  const fx = leido && leido.currency !== "EUR" ? offer.converted?.rate : 1;
+  const conf = leido && fx ? leido : null;
 
-  return (
+  // Trozos que comparten la ficha normal y la del configurador
+  const filaModelo = (
+    <SpecRow
+      label={conf ? (
+        <InfoTip label="Sobre el precio de este modelo" textClassName="normal-case tracking-normal" text={`Enseñamos el precio base de esta bici, con las opciones más baratas. ${bike.brand} deja elegir componentes en su web y el precio final cambia con ellos.`}>
+          Modelo
+        </InfoTip>
+      ) : "Modelo"}
+    >
+      {/* La marca ya se ve en la cabecera de la ficha; en el título va para lectores de pantalla y buscadores */}
+      <h1 id="nombre" className="font-display text-h2 leading-tight"><span className="sr-only">{bike.brand} </span>{bike.name}</h1>
+    </SpecRow>
+  );
+  const ayudaPrecio = (
+    <>
+      Precio de la web oficial de {store}.{offer?.converted && ` ${convertedHelp(offer.converted)}`}{origin.help && ` ${origin.help}`}
+      {origin.costsExtra !== false && " No incluye gastos de envío ni otros costes asociados."}
+    </>
+  );
+  const filasOtras = (
+    <>
+      {/* Otras tiendas que venden esta bici (Hibike…): una fila por tienda, debajo del precio de la marca */}
+      {otras.map((o) => (
+        <SpecRow key={o.offerId} label="Precio de otro proveedor" className={isBest(String(o.offerId)) ? "bg-rebaja/10" : ""}>
+          <InfoTip label={`Sobre el precio de ${o.tienda.name}`} text={o.explicacion}>
+            <span className={o.priceCents === null ? "font-display text-h4" : "font-display text-h4 num"}>
+              {o.priceCents === null ? NO_PRICE : money(o.priceCents)}
+            </span>
+          </InfoTip>
+          {isBest(String(o.offerId)) && <Cheapest />}
+          <span className="block text-small mt-0.5">{o.resumen}</span>
+          {diffText(String(o.offerId)) && <span className="block text-small text-text-muted">{diffText(String(o.offerId))}</span>}
+        </SpecRow>
+      ))}
+    </>
+  );
+  const pieCompra = (
+    <>
+      {/* Solo cuando el enlace es de afiliado: la ley pide identificarlo como comunicación comercial */}
+      {detail.offer?.affiliateUrl && <p className="text-small">{AFFILIATE_NOTICE}</p>}
+      {otras.length > 0 && (
+        <details className="border border-border group mt-1">
+          <summary className="flex items-center justify-between gap-2 px-2 py-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden eyebrow">
+            Opciones de otros proveedores ({otras.length})
+            <span aria-hidden="true" className="inline-block group-open:rotate-45 transition-transform motion-reduce:transition-none">+</span>
+          </summary>
+          <ul className="list-none m-0 p-0 border-t border-border">
+            {otras.map((o) => (
+              <li
+                key={o.offerId}
+                className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 p-2 border-t border-border first:border-t-0 ${isBest(String(o.offerId)) ? "bg-rebaja/10" : ""}`}
+              >
+                <span className="font-semibold">
+                  {o.tienda.name}
+                  {isBest(String(o.offerId)) && <Cheapest />}
+                </span>
+                <span className="font-display num">{o.priceCents === null ? NO_PRICE : money(o.priceCents)}</span>
+                <span className="col-span-2 text-small">{[o.detalle, saveText(String(o.offerId))].filter(Boolean).join(" · ")}</span>
+                <a
+                  href={`/ir/${bike.slug}?o=${o.offerId}`}
+                  rel="sponsored nofollow noopener"
+                  target="_blank"
+                  className="btn col-span-2 justify-self-start"
+                >
+                  Ver en {o.tienda.name}
+                  <span aria-hidden="true">↗</span>
+                  <span className="sr-only">(se abre en otra pestaña)</span>
+                </a>
+                {o.affiliateUrl && <p className="col-span-2 text-small">{AFFILIATE_NOTICE}</p>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+
+  // Con pocas opciones, el precio final va a la derecha, debajo de ellas; con más, debajo de la foto
+  const corta = conf !== null && disposicion(conf) === "corta";
+  const resumen = (
+    <div id="tu-montaje" className={`min-w-0 scroll-mt-8 ${corta ? "" : "lg:col-start-1 lg:row-start-2"}`}>
+      <Resumen
+        nombre={bike.name}
+        oferta={{ slug: bike.slug, tienda: store, hayStock: Boolean(offer?.inStock), porConfirmar: Boolean(origin.stockUnknown), estimado: bike.priceState === "estimado" }}
+      >
+        {pieCompra}
+      </Resumen>
+    </div>
+  );
+
+  const pagina = (
     <div className="wrap pt-2 pb-4 grid grid-cols-[minmax(0,1fr)] gap-4">
       <TrackEvent key={bike.id} nombre="ficha_vista" datos={{ bici: bike.id, marca: bike.brand, categoria: bike.category }} />
       {/* Para Google y los buscadores de IA: qué producto es, su precio y dónde está en la web */}
@@ -185,126 +281,99 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
           </p>
         </header>
 
-        <div className="lg:grid lg:grid-cols-12">
-          <div className="lg:col-span-7 lg:border-r border-border">
-            <Gallery photos={photos} name={name} transitionName={`foto-${bike.id}`} bici={bike.id} />
-          </div>
-
-          <dl className="lg:col-span-5 m-0 border-t border-border lg:border-t-0 [&>div:first-child]:border-t-0">
-            <SpecRow label="Modelo">
-              {/* La marca ya se ve en la cabecera de la ficha; en el título va para lectores de pantalla y buscadores */}
-              <h1 id="nombre" className="font-display text-h2 leading-tight"><span className="sr-only">{bike.brand} </span>{bike.name}</h1>
-            </SpecRow>
-            <SpecRow label="Precio" className={isBest(BRAND) ? "bg-rebaja/10" : ""}>
-              {/* El ⓘ va pegado al precio; al abrirlo, la explicación sale debajo */}
-              <InfoTip
-                label="Cómo leemos este precio"
-                text={
-                  <>
-                    Precio de la web oficial de {store}.{offer?.converted && ` ${convertedHelp(offer.converted)}`}{origin.help && ` ${origin.help}`}
-                    {origin.costsExtra !== false && " No incluye gastos de envío ni otros costes asociados."}
-                  </>
+        {conf ? (
+          <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[1fr_auto]">
+            <FotosConfigurador photos={photos} name={name} transitionName={`foto-${bike.id}`} bici={bike.id} />
+            <div className="min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 border-t lg:border-t-0 lg:border-l border-border">
+              <dl className="m-0 [&>div:first-child]:border-t-0">
+                {filaModelo}
+                <SpecRow label="Precio base">
+                  <InfoTip label="Cómo leemos este precio" text={ayudaPrecio}>
+                    <span className="font-display text-h3 num"><PrecioDePartida /></span>
+                  </InfoTip>
+                  <span className="block text-small text-text-muted">Elige tus opciones y verás el precio final.</span>
+                </SpecRow>
+                {filasOtras}
+              </dl>
+              <Opciones
+                tallas={bike.sizes}
+                buscador={
+                  <Suspense fallback={null}>
+                    <SizeFinder sizes={bike.sizes} />
+                  </Suspense>
                 }
-              >
-                <span className={priceCents === null ? "font-display text-h4" : "font-display text-h3 num"}>
-                  {priceCents === null ? NO_PRICE : `${from || offer?.converted ? "Desde " : bike.priceState === "estimado" ? "Precio est. " : ""}${eur(priceCents)}`}
-                </span>
-              </InfoTip>
-              {isBest(BRAND) && <Cheapest />}
-              {diffText(BRAND) && <span className="block text-small text-text-muted mt-0.5">{diffText(BRAND)}</span>}
-              {priceCents === null && detail.foreignPrice && (
-                <span className="block text-small">En su web: {detail.foreignPrice} (sin convertir a euros)</span>
-              )}
-            </SpecRow>
-            {/* Otras tiendas que venden esta bici (Hibike…): una fila por tienda, debajo del precio de la marca */}
-            {otras.map((o) => (
-              <SpecRow key={o.offerId} label="Precio de otro proveedor" className={isBest(String(o.offerId)) ? "bg-rebaja/10" : ""}>
-                <InfoTip label={`Sobre el precio de ${o.tienda.name}`} text={o.explicacion}>
-                  <span className={o.priceCents === null ? "font-display text-h4" : "font-display text-h4 num"}>
-                    {o.priceCents === null ? NO_PRICE : money(o.priceCents)}
+              />
+              {corta && resumen}
+            </div>
+            {!corta && resumen}
+          </div>
+        ) : (
+          <div className="lg:grid lg:grid-cols-12">
+            <div className="lg:col-span-7 lg:border-r border-border">
+              <Gallery photos={photos} name={name} transitionName={`foto-${bike.id}`} bici={bike.id} />
+            </div>
+
+            <dl className="lg:col-span-5 m-0 border-t border-border lg:border-t-0 [&>div:first-child]:border-t-0">
+              {filaModelo}
+              <SpecRow label="Precio" className={isBest(BRAND) ? "bg-rebaja/10" : ""}>
+                {/* El ⓘ va pegado al precio; al abrirlo, la explicación sale debajo */}
+                <InfoTip
+                  label="Cómo leemos este precio"
+                  text={ayudaPrecio}
+                >
+                  <span className={priceCents === null ? "font-display text-h4" : "font-display text-h3 num"}>
+                    {priceCents === null ? NO_PRICE : `${from || offer?.converted ? "Desde " : bike.priceState === "estimado" ? "Precio est. " : ""}${eur(priceCents)}`}
                   </span>
                 </InfoTip>
-                {isBest(String(o.offerId)) && <Cheapest />}
-                <span className="block text-small mt-0.5">{o.resumen}</span>
-                {diffText(String(o.offerId)) && <span className="block text-small text-text-muted">{diffText(String(o.offerId))}</span>}
+                {isBest(BRAND) && <Cheapest />}
+                {diffText(BRAND) && <span className="block text-small text-text-muted mt-0.5">{diffText(BRAND)}</span>}
+                {priceCents === null && detail.foreignPrice && (
+                  <span className="block text-small">En su web: {detail.foreignPrice} (sin convertir a euros)</span>
+                )}
               </SpecRow>
-            ))}
-            <SpecRow label="Origen">{origin.label}</SpecRow>
-            <SpecRow label="Disponible">
-              {offer ? (
-                <>
-                  {/* 🟢 en stock · 🔴 sin stock · 🟡 la marca vende por tiendas o por presupuesto: su web no dice si hay */}
-                  <span aria-hidden="true">{!offer.inStock ? "🔴" : origin.stockUnknown ? "🟡" : "🟢"}</span>{" "}
-                  {!offer.inStock ? "Sin stock" : origin.stockUnknown ? "Stock por confirmar en tiendas" : "En stock"}. Link a la web más abajo.
-                </>
-              ) : (
-                <><span aria-hidden="true">🔴</span> Sin oferta en la web oficial.</>
+              {filasOtras}
+              <SpecRow label="Origen">{origin.label}</SpecRow>
+              <SpecRow label="Disponible">
+                {offer ? (
+                  <>
+                    {/* 🟢 en stock · 🔴 sin stock · 🟡 la marca vende por tiendas o por presupuesto: su web no dice si hay */}
+                    <span aria-hidden="true">{!offer.inStock ? "🔴" : origin.stockUnknown ? "🟡" : "🟢"}</span>{" "}
+                    {!offer.inStock ? "Sin stock" : origin.stockUnknown ? "Stock por confirmar en tiendas" : "En stock"}. Link a la web más abajo.
+                  </>
+                ) : (
+                  <><span aria-hidden="true">🔴</span> Sin oferta en la web oficial.</>
+                )}
+              </SpecRow>
+              {offer?.checkedAt && (
+                <SpecRow label="Actualizado">
+                  <PriceChecked iso={offer.checkedAt} />
+                </SpecRow>
               )}
-            </SpecRow>
-            {offer?.checkedAt && (
-              <SpecRow label="Actualizado">
-                <PriceChecked iso={offer.checkedAt} />
-              </SpecRow>
-            )}
-            {bike.category !== "bici-infantil" && (
-              <SpecRow label="Calidad-precio">
-                <QualityBadge bike={bike} large />
-                <span className="block text-small mt-0.5">
-                  Frente a otras bicis de su tipo. Datos disponibles: {Math.round(bike.quality.coverage * 100)} %.
-                </span>
-              </SpecRow>
-            )}
-            <SpecRow label="¿Es para ti?">
-              <Suspense fallback={null}>
-                <SizeFinder sizes={bike.sizes} />
-              </Suspense>
-            </SpecRow>
-            <div className="border-t border-border p-2 grid gap-1">
-              <a href={`/ir/${bike.slug}`} rel="sponsored nofollow noopener" target="_blank" className="btn btn-solid btn-lg w-full">
-                Comprar en la web oficial
-                <span aria-hidden="true">↗</span>
-                <span className="sr-only">(se abre en otra pestaña)</span>
-              </a>
-              <p className="text-small">Link a la web oficial de {store}</p>
-              {/* Solo cuando el enlace es de afiliado: la ley pide identificarlo como comunicación comercial */}
-              {detail.offer?.affiliateUrl && <p className="text-small">{AFFILIATE_NOTICE}</p>}
-              {otras.length > 0 && (
-                <details className="border border-border group mt-1">
-                  <summary className="flex items-center justify-between gap-2 px-2 py-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden eyebrow">
-                    Opciones de otros proveedores ({otras.length})
-                    <span aria-hidden="true" className="inline-block group-open:rotate-45 transition-transform motion-reduce:transition-none">+</span>
-                  </summary>
-                  <ul className="list-none m-0 p-0 border-t border-border">
-                    {otras.map((o) => (
-                      <li
-                        key={o.offerId}
-                        className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 p-2 border-t border-border first:border-t-0 ${isBest(String(o.offerId)) ? "bg-rebaja/10" : ""}`}
-                      >
-                        <span className="font-semibold">
-                          {o.tienda.name}
-                          {isBest(String(o.offerId)) && <Cheapest />}
-                        </span>
-                        <span className="font-display num">{o.priceCents === null ? NO_PRICE : money(o.priceCents)}</span>
-                        <span className="col-span-2 text-small">{[o.detalle, saveText(String(o.offerId))].filter(Boolean).join(" · ")}</span>
-                        <a
-                          href={`/ir/${bike.slug}?o=${o.offerId}`}
-                          rel="sponsored nofollow noopener"
-                          target="_blank"
-                          className="btn col-span-2 justify-self-start"
-                        >
-                          Ver en {o.tienda.name}
-                          <span aria-hidden="true">↗</span>
-                          <span className="sr-only">(se abre en otra pestaña)</span>
-                        </a>
-                        {o.affiliateUrl && <p className="col-span-2 text-small">{AFFILIATE_NOTICE}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+              {bike.category !== "bici-infantil" && (
+                <SpecRow label="Calidad-precio">
+                  <QualityBadge bike={bike} large />
+                  <span className="block text-small mt-0.5">
+                    Frente a otras bicis de su tipo. Datos disponibles: {Math.round(bike.quality.coverage * 100)} %.
+                  </span>
+                </SpecRow>
               )}
-            </div>
-          </dl>
-        </div>
+              <SpecRow label="¿Es para ti?">
+                <Suspense fallback={null}>
+                  <SizeFinder sizes={bike.sizes} />
+                </Suspense>
+              </SpecRow>
+              <div className="border-t border-border p-2 grid gap-1">
+                <a href={`/ir/${bike.slug}`} rel="sponsored nofollow noopener" target="_blank" className="btn btn-solid btn-lg w-full">
+                  Comprar en la web oficial
+                  <span aria-hidden="true">↗</span>
+                  <span className="sr-only">(se abre en otra pestaña)</span>
+                </a>
+                <p className="text-small">Link a la web oficial de {store}</p>
+                {pieCompra}
+              </div>
+            </dl>
+          </div>
+        )}
       </article>
 
       {/* Desplegable como Geometría y Montaje completo; abierto al entrar, que es lo que más se consulta */}
@@ -315,24 +384,29 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
             {specCount(bike)} datos <span aria-hidden="true" className="inline-block group-open:rotate-45 transition-transform motion-reduce:transition-none">+</span>
           </span>
         </summary>
+        {conf && <p className="text-small border-t border-border px-2 py-1">Datos del montaje de serie: no cambian con lo que elijas arriba.</p>}
         <SpecTable bike={bike} />
       </details>
 
-      {detail.components.length > 0 && (
+      {(conf || detail.components.length > 0) && (
         <details className="border border-border group">
           <summary className="flex items-center justify-between gap-2 px-2 py-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <h2 className="font-display text-h3 uppercase">Montaje completo</h2>
             <span className="eyebrow num">
-              {detail.components.length} piezas <span aria-hidden="true" className="inline-block group-open:rotate-45 transition-transform motion-reduce:transition-none">+</span>
+              {detail.components.length > 0 && `${detail.components.length} piezas`} <span aria-hidden="true" className="inline-block group-open:rotate-45 transition-transform motion-reduce:transition-none">+</span>
             </span>
           </summary>
-          <dl className="m-0 lg:columns-2 lg:gap-0 lg:[column-rule:1px_solid_var(--ds-border)]">
-            {detail.components.map((c, i) => (
-              <div key={`${c.role}-${i}`} className="break-inside-avoid">
-                <SpecRow label={COMPONENT_LABEL[c.role] ?? c.role}>{c.description}</SpecRow>
-              </div>
-            ))}
-          </dl>
+          {conf ? (
+            <MontajeElegido piezas={detail.components.map((c) => ({ ...c, label: COMPONENT_LABEL[c.role] ?? c.role }))} />
+          ) : (
+            <dl className="m-0 lg:columns-2 lg:gap-0 lg:[column-rule:1px_solid_var(--ds-border)]">
+              {detail.components.map((c, i) => (
+                <div key={`${c.role}-${i}`} className="break-inside-avoid">
+                  <SpecRow label={COMPONENT_LABEL[c.role] ?? c.role}>{c.description}</SpecRow>
+                </div>
+              ))}
+            </dl>
+          )}
         </details>
       )}
 
@@ -343,7 +417,7 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
             {geoSizes > 0 ? `${geoSizes} ${geoSizes === 1 ? "talla" : "tallas"}` : "No publicada"} <span aria-hidden="true" className="inline-block group-open:rotate-45 transition-transform motion-reduce:transition-none">+</span>
           </span>
         </summary>
-        <GeometryTable geometry={geometry} />
+        {conf ? <GeometriaElegida geometry={geometry} /> : <GeometryTable geometry={geometry} />}
       </details>
 
       {alternativas.length > 0 && (
@@ -372,8 +446,10 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
           </dl>
         </section>
       )}
+      {conf && <BarraPrecio resumen="tu-montaje" />}
     </div>
   );
+  return conf && fx ? <ConfiguradorProvider c={conf} fx={fx}>{pagina}</ConfiguradorProvider> : pagina;
 }
 
 const COMPONENT_LABEL: Record<string, string> = {

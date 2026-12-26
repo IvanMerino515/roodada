@@ -7,13 +7,14 @@ type Photo = { url: string; alt: string | null };
 
 /** Foto grande y miniaturas debajo: cada miniatura cambia la foto grande, sin salir de la página. */
 /** `transitionName`: la foto de la casilla del catálogo "viaja" hasta la primera foto de aquí. */
-export function Gallery({ photos, name, transitionName, bici }: { photos: Photo[]; name: string; transitionName?: string; bici?: number }) {
+/** `fill`: en escritorio la foto se adapta al alto que le deje la otra columna (ficha con configurador). */
+export function Gallery({ photos, name, transitionName, bici, fill = false }: { photos: Photo[]; name: string; transitionName?: string; bici?: number; fill?: boolean }) {
   const [current, setCurrent] = useState(0);
   const shown = photos.slice(0, 8);
   const main = shown[current] ?? shown[0];
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 flex items-center justify-center p-2 md:p-4 min-h-40">
+      <div className="relative flex-1 flex items-center justify-center p-2 md:p-4 min-h-40">
         <ViewTransition name={current === 0 ? transitionName : undefined} share="foto-bici" default="none">
           <FotoBici
             key={main.url}
@@ -24,7 +25,7 @@ export function Gallery({ photos, name, transitionName, bici }: { photos: Photo[
             width={1200}
             height={800}
             sizes="(min-width: 1024px) 58vw, 100vw"
-            className="product w-full h-auto aspect-[3/2] object-contain"
+            className={`product w-full h-auto aspect-[3/2] object-contain ${fill ? "lg:absolute lg:inset-4 lg:w-[calc(100%-64px)] lg:h-[calc(100%-64px)] lg:aspect-auto" : ""}`}
             preload={current === 0}
           />
         </ViewTransition>

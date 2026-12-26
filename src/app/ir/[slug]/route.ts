@@ -3,7 +3,8 @@
 import { after } from "next/server";
 
 import { esBot as pareceBot } from "@/lib/actividad/eventos";
-import { getBike, getBikeDetail } from "@/lib/catalog/load";
+import { getBike, getBikeDetail, getConfigurador } from "@/lib/catalog/load";
+import { enlace } from "@/lib/configurador";
 import { getProductos } from "@/lib/productos/load";
 import { supabase } from "@/lib/supabase/server";
 
@@ -14,9 +15,14 @@ export async function GET(request: Request, { params }: RouteContext<"/ir/[slug]
   const detail = await getBikeDetail(bike.id);
   // ?o=<id>: el botón de otra tienda de la ficha («Ver en Hibike»). Solo vale una oferta activa de esta bici;
   // si no, la de la web oficial, como siempre
-  const pedida = Number(new URL(request.url).searchParams.get("o"));
+  const pedido = new URL(request.url).searchParams;
+  const pedida = Number(pedido.get("o"));
   const otra = pedida ? detail.otherOffers.find((o) => o.offerId === pedida) : undefined;
   const offer = otra ? { id: otra.offerId, url: otra.url, affiliateUrl: otra.affiliateUrl } : detail.offer;
+
+  // Desde el configurador de KDNS: su web se abre con las opciones ya elegidas (?attribute_pa_…)
+  const conf = !otra && offer && pedido.size > 0 ? await getConfigurador(bike.id) : null;
+  const destino = conf && offer ? enlace(conf, offer.url, pedido) : offer?.url;
 
   // Rastreadores, comprobadores de enlaces y previsualizaciones (WhatsApp, redes…) no son personas:
   // no se apuntan y van a la tienda por el enlace normal, nunca por el de afiliado, para no generar
@@ -38,7 +44,7 @@ export async function GET(request: Request, { params }: RouteContext<"/ir/[slug]
     // Con programa de afiliación, el enlace de la red (que apunta a la misma página de la tienda), solo
     // para personas; sin él, o para bots, la página de la tienda tal cual
     headers: {
-      Location: (esBot ? null : offer?.affiliateUrl) ?? offer?.url ?? bike.officialUrl,
+      Location: (esBot ? null : offer?.affiliateUrl) ?? destino ?? bike.officialUrl,
       "X-Robots-Tag": "noindex, nofollow",
       "Cache-Control": "no-store",
     },
