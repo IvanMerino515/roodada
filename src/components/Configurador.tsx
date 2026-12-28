@@ -1,7 +1,7 @@
 "use client";
 
 // Configurador de la ficha (mock-up de KDNS v4, Edgar, 23 y 26-12-2026): fotos y precio final a la izquierda, opciones a la derecha.
-// Lo elegido va en amarillo por decisión de Edgar. La lógica (qué se combina y cuánto cuesta) está en src/lib/configurador.ts.
+// Lo elegido va en coral (choice: «lo tuyo, lo que eliges»). La lógica (qué se combina y cuánto cuesta) está en src/lib/configurador.ts.
 import { createContext, use, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Gallery } from "./Gallery";
@@ -181,7 +181,7 @@ function Campo({ g, tallas, buscador, abierto, alternar }: { g: Grupo; tallas: S
         {cabecera(pide)}
         <div id={id} className={cuerpo}>
           {detalle}
-          <select aria-label={g.name} value={valor[0] ?? ""} onChange={(e) => marca(e.target.value)} className={`w-full min-h-6 border border-border px-1 ${valor.length ? "bg-surface" : "bg-white"}`}>
+          <select aria-label={g.name} value={valor[0] ?? ""} onChange={(e) => marca(e.target.value)} className={`w-full min-h-6 border border-border px-1 ${valor.length ? "bg-choice text-on-choice" : "bg-white"}`}>
             {g.required && !valor.length && <option value="" disabled>Elige una</option>}
             {ops.map((o) => {
               const n = nota(o).texto;
@@ -209,8 +209,8 @@ function Campo({ g, tallas, buscador, abierto, alternar }: { g: Grupo; tallas: S
           return (
             <label key={o.code} title={muestras ? [o.name, n.texto].filter(Boolean).join(" · ") : undefined}
               className={`relative cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-accent ${muestras
-                ? "size-5.5 border border-border p-0.5 bg-white hover:bg-bg has-checked:bg-surface has-checked:shadow-[0_0_0_2px_var(--ds-border)]"
-                : `min-h-6 border-r border-b border-border px-1 py-0.5 flex gap-0.5 bg-white hover:bg-bg has-checked:bg-surface has-checked:text-text ${casillas ? "flex-col items-center justify-center text-center" : "items-center justify-between"}`}`}>
+                ? "size-5.5 border border-border p-0.5 bg-white hover:bg-bg has-checked:bg-choice has-checked:shadow-[0_0_0_2px_var(--ds-border)]"
+                : `min-h-6 border-r border-b border-border px-1 py-0.5 flex gap-0.5 bg-white hover:bg-bg has-checked:bg-choice has-checked:text-on-choice ${casillas ? "flex-col items-center justify-center text-center" : "items-center justify-between"}`}`}>
               <input type={g.multiple ? "checkbox" : "radio"} name={g.code} value={o.code} checked={o.code ? valor.includes(o.code) : !valor.length}
                 onChange={() => marca(o.code)} className="absolute inset-0 size-full opacity-0 m-0 cursor-pointer" />
               {muestras ? (
@@ -335,7 +335,7 @@ const PIEZAS: Record<string, string[]> = {
 /** «170 mm» o «50x34» es una medida de la misma pieza, no otra pieza */
 const esPieza = (nombre: string) => /[a-záéíóú]{3,}/i.test(nombre);
 
-/** Montaje completo: arriba, en amarillo, lo elegido; debajo, las piezas de serie que siguen valiendo */
+/** Montaje completo: arriba, en coral, lo elegido; debajo, las piezas de serie que siguen valiendo */
 export function MontajeElegido({ piezas }: { piezas: { role: string; label: string; description: string }[] }) {
   const { c, sel, serie } = useConf();
   const grupos = visibles(c, sel).filter((g) => sel[g.code]?.length);
@@ -350,11 +350,11 @@ export function MontajeElegido({ piezas }: { piezas: { role: string; label: stri
   ];
   return (
     <>
-      <p className="text-small border-t border-border px-2 py-1">En amarillo, lo que eliges arriba. El resto son las piezas de serie que publica la marca.</p>
+      <p className="text-small border-t border-border px-2 py-1">En coral, lo que eliges arriba. El resto son las piezas de serie que publica la marca.</p>
       <dl className="m-0 lg:columns-2 lg:gap-0 lg:[column-rule:1px_solid_var(--ds-border)]">
         {filas.map((f) => (
           <div key={f.k} className="break-inside-avoid">
-            <SpecRow label={f.label} className={f.tuya ? "shadow-[inset_6px_0_0_var(--ds-surface)]" : ""}>{f.texto}</SpecRow>
+            <SpecRow label={f.label} className={f.tuya ? "shadow-[inset_6px_0_0_var(--color-choice)]" : ""}>{f.texto}</SpecRow>
           </div>
         ))}
       </dl>
