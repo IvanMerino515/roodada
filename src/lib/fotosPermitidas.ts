@@ -102,7 +102,9 @@ export const FOTOS: WebFotos[] = [
   { host: "embed.widencdn.net", rutas: ["/img/dorelrl"] }, // Cannondale (Dorel)
   { host: "media.ffycdn.net", rutas: ["/eu/moustache-bikes"] }, // Moustache
   { host: "lh3.googleusercontent.com" }, // Google / Fitbit (relojes)
-  { host: "img02.honorfile.com", rutas: ["/eu/es/honor/pms/product"] }, // Honor (relojes)
+  { host: "img02.honorfile.com", rutas: ["/eu/es/honor/pms/product"] },
+  { host: "api.elite-it.com" }, // Elite
+  { host: "zycle.eu" }, // Zycle // Honor (relojes)
 ];
 
 /** Patrones para images.remotePatterns de Next: «/ruta/**» en los compartidos.
