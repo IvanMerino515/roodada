@@ -91,6 +91,7 @@ export const FOTOS: WebFotos[] = [
       "/s/files/1/1036/9777/6981", // Look
       "/s/files/1/0489/7642/9207", // Amazfit
       "/s/files/1/0651/4992/7604", // Mibro (relojes)
+      "/s/files/1/0960/8449/2651", // ThinkRider
     ],
   },
   { host: "cdn.olightstore.es", rutas: ["/image"] }, // Olight España
