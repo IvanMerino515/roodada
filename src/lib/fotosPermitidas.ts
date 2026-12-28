@@ -105,6 +105,8 @@ export const FOTOS: WebFotos[] = [
   { host: "img02.honorfile.com", rutas: ["/eu/es/honor/pms/product"] },
   { host: "api.elite-it.com" }, // Elite
   { host: "zycle.eu" }, // Zycle // Honor (relojes)
+  { host: "static.magene.com" }, // Magene (rodillos)
+  { host: "en.minoura.jp" }, // Minoura
 ];
 
 /** Patrones para images.remotePatterns de Next: «/ruta/**» en los compartidos.
