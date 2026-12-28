@@ -46,7 +46,8 @@ export default function TransparencyPage() {
           claro (mejor gama, cambio electrónico, menos peso…). Todas caben en tu presupuesto salvo esa, y cada una lleva lo
           que tiene a favor y en contra frente a las demás. Si solo encajan una o dos (o ninguna), añadimos la más barata de
           las que se pasan hasta un 15 % del presupuesto y alguna de tu presupuesto a la que le falta algo de lo que pediste
-          como imprescindible; va marcada como «Te encajaría si…» y dice qué le falta.
+          como imprescindible; va marcada como «Te encajaría si…» y dice qué le falta. Al
+          final puedes ver todas las demás que encajan contigo, de más a menos encaje.
         </li>
       </ol>
 

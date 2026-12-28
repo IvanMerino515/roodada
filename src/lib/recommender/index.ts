@@ -45,10 +45,29 @@ export type RecommendResult = {
   requisito: RequisitoInfo | null;
   /** Bicis que encajan y caben en el presupuesto, antes de limitar por modelo */
   matched: number;
+  /** Las demás que encajan y caben en el presupuesto, de más a menos encaje: «Ver las otras N» al final de los resultados */
+  resto: Scored[];
   funnel: Record<string, number>;
 };
 
 const byScore = (x: Scored, y: Scored) => y.score - x.score || x.bike.priceCents - y.bike.priceCents;
+
+/** Orden de «Las otras N que te encajan» */
+export const ORDEN_RESTO = {
+  encaje: "Más encaje contigo",
+  calidad: "Mejor calidad-precio",
+  "precio-asc": "Precio: de menor a mayor",
+  "precio-desc": "Precio: de mayor a menor",
+} as const;
+export type OrdenResto = keyof typeof ORDEN_RESTO;
+
+/** Filtra por marca y ordena; `resto` ya llega por encaje, que desempata */
+export function ordenarResto(resto: Scored[], orden: OrdenResto, marca?: string): Scored[] {
+  const list = marca ? resto.filter((r) => r.bike.brand === marca) : [...resto];
+  if (orden === "calidad") return list.sort((x, y) => y.bike.quality.total - x.bike.quality.total);
+  if (orden === "encaje") return list;
+  return list.sort((x, y) => (x.bike.priceCents - y.bike.priceCents) * (orden === "precio-asc" ? 1 : -1));
+}
 
 /** Lo que gana una bici de «Si estiras un poco» frente a la n.º 1. Vacío = no merece la pena estirar. */
 export function stretchGains(r: Scored, top: Scored, a: Answers): string[] {
@@ -125,7 +144,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
   if (limit > RESULTS.max) {
     const all = firstOfModel(scored.filter(meets)).slice(0, limit);
     const roles = all.map((_, i): RoleKey => (i === 0 ? "encaja" : "otra"));
-    return { results: explainAll(all, roles, answers, mine), requisito, matched: inBudget.length, funnel };
+    return { results: explainAll(all, roles, answers, mine), requisito, matched: inBudget.length, resto: [], funnel };
   }
 
   const pool = firstOfModel(inBudget);
@@ -163,6 +182,7 @@ export function recommend(bikes: Bike[], answers: Answers, limit: number = RESUL
     results: explainAll(picks.map((p) => p.r), picks.map((p) => p.role), answers, mine),
     requisito,
     matched: inBudget.length,
+    resto: inBudget.filter((r) => !picks.some((p) => p.r.bike.id === r.bike.id)),
     funnel,
   });
 

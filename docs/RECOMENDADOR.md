@@ -69,6 +69,7 @@ En infantil no se aplica el filtro de eléctrica ni se preguntan prioridades.
    - Comodidad = percentil de stack/reach de su talla frente a las demás candidatas.
 5. **Papeles** (`index.ts`): la que más encaja, si estiras un poco, la más cómoda (o la más deportiva), la que te ahorra dinero y, hasta 3 como mínimo, «También encaja». Una versión por modelo; pasada la 3.ª, solo las que no se quedan a más de 10 puntos de la 1.ª.
    - **Si encajan menos de 3 modelos** (Edgar, 26-12-2026, `completar`): se añade la más barata de las que cumplen todo y se pasan hasta un 15 % (sin tope de 500 €) y, hasta 4 en total, una o dos «Te encajaría si…»: del presupuesto, las que incumplen menos imprescindibles (equipamiento, grupo o platos), diciendo cuáles (`faltaDe`). No enseñan nota. Las marcas descartadas y lo que exige el terreno no se aflojan.
+   - **Ver todas las que encajan** (Edgar, 28-12-2026, `resto`): al final, «¿Te has quedado con ganas de más?» abre en la misma página las demás que encajan y caben en el presupuesto (todas las versiones, sin repetir las de arriba), de más a menos encaje, de 24 en 24 (`&ver=24` en la dirección). Se filtra por marca y se ordena por encaje, calidad-precio (no en infantil) o precio (`&marca=`, `&orden=`), y se puede cerrar.
 6. **A favor y en contra** (`explain.ts`): hasta 5 a favor y de 1 a 3 en contra, cada uno diciendo respecto a qué (lo que pidió, la n.º 1, su bici, las de su tipo), con lenguaje distinto por nivel.
 7. **Compra**: botón a la web oficial de la marca (`/ir/[slug]`) y, si hay, otras tiendas.
 

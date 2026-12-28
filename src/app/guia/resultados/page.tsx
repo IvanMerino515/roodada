@@ -3,6 +3,9 @@ import { FotoBici } from "@/components/FotoBici";
 import Link from "next/link";
 import { Suspense, ViewTransition } from "react";
 
+import { BikeCard } from "@/components/BikeCard";
+import { FilterRow, FilterSelect } from "@/components/FilterBar";
+import { FilterForm } from "@/components/FilterForm";
 import { LinkPending } from "@/components/LinkPending";
 import { QualityBadge } from "@/components/QualityBadge";
 import { CompareProvider, CompareToggle } from "@/components/Compare";
@@ -11,7 +14,8 @@ import { TrackEvent } from "@/components/TrackEvent";
 import { alturaTramo, presupuestoTramo } from "@/lib/actividad/eventos";
 import { getCatalog } from "@/lib/catalog/load";
 import { eur, priceLabel } from "@/lib/format";
-import { recommend, ROLE_LABELS, type Recommendation, type RequisitoInfo } from "@/lib/recommender";
+import { ORDEN_RESTO, ordenarResto, recommend, ROLE_LABELS, type OrdenResto, type Recommendation, type RequisitoInfo } from "@/lib/recommender";
+import type { Scored } from "@/lib/recommender/score";
 import {
   answersToSearch, CUESTAS, ELECTRIC, grupoFor, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, platoFor, PLATOS, PRIORITIES, superior, TERRENOS, terrenosDe, usoLabel, parseAnswers, type Answers,
 } from "@/lib/recommender/questions";
@@ -46,7 +50,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
     );
   }
 
-  const { results, matched, requisito } = recommend(await getCatalog(), answers);
+  const { results, matched, resto, requisito } = recommend(await getCatalog(), answers);
   const shown = results.length;
   const query = answersToSearch(answers);
 
@@ -107,9 +111,106 @@ async function Results({ params }: { params: Record<string, string | string[] | 
               </li>
             ))}
           </ol>
+          {resto.length > 0 && (
+            <Resto resto={resto} mostradas={shown} query={query} ver={Number(params.ver) || 0} orden={params.orden} marca={params.marca} infantil={answers.uso === "infantil"} presupuesto={answers.presupuesto} aMedias={requisito?.nivel === null} />
+          )}
         </CompareProvider>
       )}
     </>
+  );
+}
+
+/** Cuántas se enseñan de cada vez: llena filas de 2, 3 y 4 */
+const TANDA = 24;
+
+/**
+ * Al final de la lista (Edgar, 28-12-2026): todas las demás que encajan, de más a menos encaje, sin salir de la página.
+ * `ver` va en la dirección para que al volver de una ficha siga abierta. `aMedias`: ninguna cumple lo que define su respuesta.
+ */
+function Resto({ resto, mostradas, query, ver, orden: pedido, marca: pedida, infantil, presupuesto, aMedias }: {
+  resto: Scored[]; mostradas: number; query: string; ver: number; orden?: string | string[]; marca?: string | string[]; infantil: boolean; presupuesto: number; aMedias: boolean;
+}) {
+  const n = resto.length;
+  const otras = n === 1 ? "la otra" : `las otras ${n}`;
+  if (ver <= 0) {
+    return (
+      <section aria-labelledby="mas-bicis" className="wrap py-2">
+        <div className="bg-surface text-text border border-border p-2 md:p-4 grid lg:grid-cols-12 gap-3 items-end">
+          <div className="lg:col-span-8 grid gap-1">
+            <h2 id="mas-bicis" className="font-display text-h2 uppercase leading-none">¿Te has quedado con ganas de más?</h2>
+            <p className="max-w-[60ch]">
+              {mostradas === 1 ? "Esta es nuestra favorita para ti" : `Estas ${mostradas} son nuestra selección para ti`}, pero no {n === 1 ? "es la única" : "son las únicas"}: hay{" "}
+              <strong className="font-semibold num">{n} {n === 1 ? "bici" : "bicis"} más</strong> hasta {eur(presupuesto * 100)} que{" "}
+              {n === 1 ? "encaja" : "encajan"} con {aMedias ? "lo demás que nos has contado" : "tus preferencias"}. Sigue rodando y échales un ojo.
+            </p>
+          </div>
+          <Link href={`/guia/resultados?${query}&ver=${TANDA}#todas`} className="btn btn-solid btn-lg w-full relative lg:col-span-4">
+            Ver {otras} <span aria-hidden="true">↓</span>
+            <LinkPending />
+          </Link>
+        </div>
+      </section>
+    );
+  }
+  // La nota calidad-precio no se enseña en las infantiles: tampoco se ordena por ella
+  const ordenes = Object.entries(ORDEN_RESTO).filter(([k]) => !infantil || k !== "calidad");
+  const orden = (ordenes.find(([k]) => k === pedido)?.[0] ?? "encaje") as OrdenResto;
+  const marcas = new Map<string, number>();
+  for (const r of resto) marcas.set(r.bike.brand, (marcas.get(r.bike.brand) ?? 0) + 1);
+  const marca = typeof pedida === "string" && marcas.has(pedida) ? pedida : undefined;
+  const filtradas = ordenarResto(resto, orden, marca);
+  const lista = filtradas.slice(0, Math.ceil(ver / TANDA) * TANDA);
+  const quedan = filtradas.length - lista.length;
+  const mas = new URLSearchParams(query);
+  if (marca) mas.set("marca", marca);
+  if (orden !== "encaje") mas.set("orden", orden);
+  mas.set("ver", String(lista.length + TANDA));
+  const cerrar = (clase: string) => (
+    <Link href={`/guia/resultados?${query}#mas-bicis`} replace className={`btn relative ${clase}`}>
+      Cerrar la lista <span aria-hidden="true">×</span>
+      <LinkPending />
+    </Link>
+  );
+  return (
+    <section id="todas" aria-labelledby="todas-titulo" className="wrap py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-border pt-2 pb-2">
+        <h2 id="todas-titulo" className="font-display text-h2 uppercase leading-none">{n === 1 ? "La otra que te encaja" : <>Las otras <span className="num">{n}</span> que te encajan</>}</h2>
+        {cerrar("")}
+      </div>
+      <div className="bg-white border-x border-border mb-2">
+        <FilterForm action="/guia/resultados" auto>
+          {[...new URLSearchParams(query)].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          <input type="hidden" name="ver" value={TANDA} />
+          <FilterRow label="Filtrar y ordenar">
+            <FilterSelect id="marca" name="marca" label="Marca" defaultValue={marca ?? ""} className="lg:border-b-0">
+              <option value="">Todas ({n})</option>
+              {[...marcas].sort(([a], [b]) => a.localeCompare(b, "es")).map(([m, c]) => <option key={m} value={m}>{m} ({c})</option>)}
+            </FilterSelect>
+            <FilterSelect id="orden" name="orden" label="Orden" defaultValue={orden} className="border-b-0 md:border-r-0">
+              {ordenes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </FilterSelect>
+          </FilterRow>
+          <noscript><button type="submit" className="btn w-full">Aplicar</button></noscript>
+        </FilterForm>
+      </div>
+      <p role="status" className="sr-only">{filtradas.length} {filtradas.length === 1 ? "bici" : "bicis"}{marca && ` de ${marca}`}. Orden: {ORDEN_RESTO[orden]}</p>
+      <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1 md:gap-2 list-none m-0 p-0">
+        {lista.map((r) => (
+          <li key={r.bike.id}>
+            <BikeCard bike={r.bike} href={`/bici/${r.bike.slug}?${query}`} corner={<CompareToggle slug={r.bike.slug} name={`${r.bike.brand} ${r.bike.name}`} />}>
+              <p className="border-t border-border pt-1">Encaje <span className="num font-semibold">{r.score}/100</span></p>
+            </BikeCard>
+          </li>
+        ))}
+      </ul>
+      {quedan > 0 && (
+        <Link href={`/guia/resultados?${mas}`} replace scroll={false} className="btn btn-lg w-full mt-2 relative">
+          Ver {Math.min(TANDA, quedan)} más <span className="num">({lista.length} de {filtradas.length})</span>
+          <LinkPending />
+        </Link>
+      )}
+      {cerrar("w-full mt-1")}
+    </section>
   );
 }
 

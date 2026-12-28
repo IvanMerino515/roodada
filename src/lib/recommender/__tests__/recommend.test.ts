@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildCatalog, type ListingRow, type SizeRow } from "../../catalog/build";
-import { recommend, ROLE_LABELS } from "..";
+import { ordenarResto, recommend, ROLE_LABELS } from "..";
 import { budgetLimit } from "../filters";
 import type { Answers } from "../questions";
 import { USES } from "../questions";
@@ -31,11 +31,25 @@ describe("catálogo", () => {
 });
 
 describe.each(Object.entries(profiles))("perfil: %s", (_name, answers) => {
-  const { results, matched, funnel } = recommend(bikes, answers);
+  const { results, matched, resto, funnel } = recommend(bikes, answers);
 
   it("encuentra bicis", () => {
     expect(results.length).toBeGreaterThan(0);
     expect(funnel.altura).toBe(matched);
+  });
+
+  it("las demás que encajan: ninguna se repite, todas caben en el presupuesto y van de más a menos encaje", () => {
+    const dentro = results.filter((r) => !r.overBudget && !r.falta).length;
+    expect(dentro + resto.length).toBe(matched);
+    expect(new Set([...results, ...resto].map((r) => r.bike.id)).size).toBe(results.length + resto.length);
+    expect(resto.every((r, i) => !r.overBudget && (i === 0 || resto[i - 1].score >= r.score))).toBe(true);
+    const precios = ordenarResto(resto, "precio-asc").map((r) => r.bike.priceCents);
+    expect(precios).toEqual([...precios].sort((a, b) => a - b));
+    expect(ordenarResto(resto, "precio-desc").map((r) => r.bike.priceCents)).toEqual([...precios].reverse());
+    const notas = ordenarResto(resto, "calidad").map((r) => r.bike.quality.total);
+    expect(notas).toEqual([...notas].sort((a, b) => b - a));
+    const marca = resto[0]?.bike.brand;
+    expect(ordenarResto(resto, "encaje", marca)).toEqual(resto.filter((r) => r.bike.brand === marca));
   });
 
   it("respeta los filtros duros", () => {

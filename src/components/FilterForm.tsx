@@ -13,8 +13,9 @@ const MoreFilters = createContext<{ open: boolean; toggle: () => void } | null>(
  * Desde lg siempre se ven todos. Sin JavaScript también funciona: el formulario es un GET normal.
  * Con JavaScript, "Aplicar" navega dentro de la web en lugar de recargarla: la lista de bicis se funde
  * con la nueva y el total cuenta hasta la cifra nueva.
+ * `auto`: se aplica al elegir, sin botón, y no deja una página en el historial por cada cambio.
  */
-export function FilterForm({ children, action }: { children: ReactNode; action: string }) {
+export function FilterForm({ children, action, auto = false }: { children: ReactNode; action: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -26,11 +27,11 @@ export function FilterForm({ children, action }: { children: ReactNode; action: 
     });
     const qs = params.toString();
     startNavProgress();
-    startTransition(() => router.push(qs ? `${action}?${qs}` : action, { scroll: false }));
+    startTransition(() => router[auto ? "replace" : "push"](qs ? `${action}?${qs}` : action, { scroll: false }));
   };
   return (
     <MoreFilters.Provider value={{ open, toggle: () => setOpen((o) => !o) }}>
-      <form method="get" action={action} onSubmit={submit} aria-label="Filtros" data-open={open || undefined} className="group/filtros border-b border-border">
+      <form method="get" action={action} onSubmit={submit} onChange={auto ? (e) => e.currentTarget.requestSubmit() : undefined} aria-label="Filtros" data-open={open || undefined} className="group/filtros border-b border-border">
         {children}
       </form>
     </MoreFilters.Provider>
