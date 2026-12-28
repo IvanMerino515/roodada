@@ -1,0 +1,144 @@
+// Barra de filtros de los listados de accesorios (Edgar, 28-12-2026: como la del comparador de bicis). Funciones puras.
+// Cada familia lleva tres filtros propios, elegidos entre los datos que publican casi todas las marcas. Quien no publica un
+// dato no sale al filtrar por él, y la página dice cuántos son. Si añades un filtro, añádelo en FILTROS_ACCESORIOS (next.config.ts).
+import { normalize } from "../catalogFilters";
+import { energiaDe } from "../accesorios/recomendar";
+import { tieneBloques, type Listado } from "./familias";
+import { MEDIDAS } from "./comparar";
+import { aLaVentaProducto } from "./precio";
+import type { Producto } from "./tipos";
+
+type Valor = number | string | null;
+type Filtro = {
+  label: string;
+  /** El dato del producto; null = la marca no lo publica */
+  valor: (p: Producto) => Valor;
+  opciones: Record<string, { label: string; vale: (v: never) => boolean }>;
+};
+const entre = (label: string, min: number, max = Infinity) => ({ label, vale: (v: number) => v >= min && v <= max });
+const es = (label: string, k: string) => ({ label, vale: (v: string) => v === k });
+const desde = (u: string, ...ns: number[]) => Object.fromEntries(ns.map((n) => [String(n), entre(`${n} ${u} o más`, n)]));
+
+const horas = MEDIDAS["Autonomía"];
+const lumenes = (p: Producto) => (typeof p.specs.lumens_max === "number" ? p.specs.lumens_max : null);
+/** mm de la esfera: el tamaño que se vende («47 mm») o, si no, el de la caja */
+const esfera = (p: Producto) => {
+  const m = /^([\d.,]+)\s*mm/.exec(p.talla ?? "");
+  return m ? Number(m[1].replace(",", ".")) : typeof p.specs.case_size_mm === "number" ? p.specs.case_size_mm : null;
+};
+const NAVEGACION: Filtro = {
+  label: "Navegación",
+  valor: (p) => (p.specs.has_gps === false ? "sin-gps" : p.specs.maps === true ? "mapas" : p.specs.maps === false ? "gps" : null),
+  opciones: { mapas: es("Con mapas", "mapas"), gps: es("GPS sin mapas", "gps"), "sin-gps": es("Sin GPS", "sin-gps") },
+};
+const ENERGIA: Filtro = {
+  label: "Energía",
+  valor: (p) => energiaDe(p.specs),
+  opciones: { bateria: es("Batería o pilas", "bateria"), "e-bike": es("Conectada a la e-bike", "e-bike"), dinamo: es("Dinamo", "dinamo") },
+};
+const AUTONOMIA: Filtro = { label: "Autonomía máx.", valor: horas, opciones: desde("h", 5, 10, 20, 40) };
+// `brake_light` solo se apunta cuando la marca dice que la lleva
+const FRENO: Filtro = { label: "Luz de freno", valor: (p) => (p.specs.brake_light === true ? "si" : null), opciones: { si: es("Sí", "si") } };
+/** Filtros propios de un listado, por el nombre que llevan en la dirección. Los tramos de lúmenes, los del ⓘ de la ficha */
+export function filtrosDe(l: Listado): Record<string, Filtro> {
+  // El índice, Luces, Ciclocomputadores y Smartwatches juntan productos distintos: solo llevan lo común (marca, precio, orden y buscar)
+  if (l.clase !== "familia" || tieneBloques(l)) return {};
+  switch (l.familia) {
+    case "luz-delantera":
+      return {
+        lumenes: { label: "Lúmenes", valor: lumenes, opciones: { ciudad: entre("Hasta 400 · ciudad", 0, 400), carretera: entre("401–800 · carretera", 401, 800), caminos: entre("801–1.500 · caminos", 801, 1500), tecnico: entre("Más de 1.500 · MTB", 1501) } },
+        autonomia: AUTONOMIA, energia: ENERGIA,
+      };
+    case "luz-trasera":
+      return {
+        lumenes: { label: "Lúmenes", valor: lumenes, opciones: { "30": entre("30 o más", 30), "81": entre("Más de 80", 81), "151": entre("Más de 150", 151) } },
+        energia: ENERGIA, freno: FRENO,
+      };
+    case "luz-radar":
+      return { alcance: { label: "Alcance radar", valor: MEDIDAS["Detecta coches a"], opciones: desde("m", 150, 160, 190) }, autonomia: AUTONOMIA, freno: FRENO };
+    case "ciclocomputador":
+      return {
+        ...(l.seccion?.ruta === "con-gps" ? { navegacion: NAVEGACION } : {}),
+        pantalla: { label: "Pantalla", valor: MEDIDAS["Tamaño"], opciones: { compacta: entre("Hasta 2,4″", 0, 2.4), media: entre("De 2,5 a 2,9″", 2.41, 2.99), grande: entre("3″ o más", 3) } },
+        autonomia: { ...AUTONOMIA, opciones: desde("h", 20, 30, 40) },
+      };
+    case "reloj":
+      return {
+        esfera: { label: "Esfera", valor: esfera, opciones: { s: entre("Hasta 42 mm", 0, 42.99), m: entre("De 43 a 46 mm", 43, 46.99), l: entre("47 mm o más", 47) } },
+        ...(l.seccion?.ruta === "con-gps" ? { navegacion: NAVEGACION } : {}),
+        autonomia: { label: "Autonomía", valor: (p) => { const h = MEDIDAS["Modo reloj"](p); return h === null ? null : h / 24; }, opciones: desde("días", 7, 14, 21) },
+      };
+  }
+}
+
+export const ORDENES = {
+  "precio-asc": "Precio: de menor a mayor",
+  "precio-desc": "Precio: de mayor a menor",
+  peso: "Más ligeros",
+  marca: "Marca: de la A a la Z",
+} as const;
+export type Orden = keyof typeof ORDENES;
+
+export type FiltrosProducto = {
+  marca?: string; precioMin?: number; precioMax?: number; q?: string; orden: Orden; pagina: number;
+  /** Los propios de la familia: nombre → opción */
+  propios: Record<string, string>;
+};
+export const SIN_FILTROS: FiltrosProducto = { orden: "precio-asc", pagina: 1, propios: {} };
+
+/** Lee la dirección; lo que no se entiende se ignora */
+export function leerFiltros(sp: Record<string, string | string[] | undefined>, l: Listado, todos: Producto[]): FiltrosProducto {
+  const uno = (k: string) => { const v = sp[k]; return (Array.isArray(v) ? v[0] : v)?.trim() || undefined; };
+  const euros = (k: string) => { const n = Number(uno(k)); return Number.isFinite(n) && n > 0 ? n : undefined; };
+  const marca = uno("marca");
+  const orden = uno("orden");
+  const pagina = Number(uno("pagina"));
+  return {
+    // Vale el identificador o el nombre escrito a mano
+    marca: marca && todos.find((p) => p.marcaSlug === marca || normalize(p.marca) === normalize(marca))?.marcaSlug,
+    precioMin: euros("precioMin"),
+    precioMax: euros("precioMax"),
+    q: uno("q")?.slice(0, 80),
+    orden: orden && Object.hasOwn(ORDENES, orden) ? (orden as Orden) : "precio-asc",
+    pagina: Number.isInteger(pagina) && pagina > 0 ? pagina : 1,
+    propios: Object.fromEntries(Object.entries(filtrosDe(l)).flatMap(([k, d]) => { const v = uno(k); return v && Object.hasOwn(d.opciones, v) ? [[k, v]] : []; })),
+  };
+}
+
+export function aDireccion(f: FiltrosProducto): string {
+  const { propios, orden, pagina, ...resto } = f;
+  const todo = { ...resto, ...propios, ...(orden !== "precio-asc" ? { orden } : {}), ...(pagina > 1 ? { pagina } : {}) };
+  const qs = new URLSearchParams(Object.entries(todo).flatMap(([k, v]) => (v ? [[k, String(v)]] : []))).toString();
+  return qs ? `?${qs}` : "";
+}
+
+const cumple = (d: Filtro, opcion: string, p: Producto) => { const v = d.valor(p); return v !== null && d.opciones[opcion].vale(v as never); };
+
+/** Filtra y ordena: siempre primero lo que se puede comprar. `sinDato`: los que cumplirían lo demás, pero no publican un dato pedido */
+export function filtrar(xs: Producto[], f: FiltrosProducto, l: Listado): { lista: Producto[]; sinDato: number } {
+  const defs = filtrosDe(l);
+  const palabras = f.q ? normalize(f.q).split(/\s+/).filter(Boolean) : [];
+  const pedidos = Object.entries(f.propios);
+  let sinDato = 0;
+  const lista = xs.filter((p) => {
+    if (f.marca && p.marcaSlug !== f.marca) return false;
+    if ((f.precioMin || f.precioMax) && (p.precio === null || p.precio < (f.precioMin ?? 0) * 100 || p.precio > (f.precioMax ?? Infinity) * 100)) return false;
+    const texto = normalize(`${p.marca} ${p.modelo} ${p.nombre}`);
+    if (!palabras.every((w) => texto.includes(w))) return false;
+    if (pedidos.every(([k, v]) => cumple(defs[k], v, p))) return true;
+    if (pedidos.every(([k, v]) => defs[k].valor(p) === null || cumple(defs[k], v, p))) sinDato++;
+    return false;
+  });
+  const precio = (a: Producto, b: Producto) => (a.precio ?? Infinity) - (b.precio ?? Infinity) || 0;
+  const por: Record<Orden, (a: Producto, b: Producto) => number> = {
+    "precio-asc": precio,
+    "precio-desc": (a, b) => (b.precio ?? 0) - (a.precio ?? 0),
+    peso: (a, b) => (a.peso ?? Infinity) - (b.peso ?? Infinity) || precio(a, b),
+    marca: (a, b) => a.marca.localeCompare(b.marca, "es") || precio(a, b),
+  };
+  return { lista: lista.sort((a, b) => Number(aLaVentaProducto(b)) - Number(aLaVentaProducto(a)) || por[f.orden](a, b)), sinDato };
+}
+
+/** Opciones de un filtro con cuántos productos hay; las vacías no salen */
+export const opcionesDe = (d: Filtro, xs: Producto[]) =>
+  Object.entries(d.opciones).map(([k, o]) => ({ k, label: o.label, n: xs.filter((p) => cumple(d, k, p)).length })).filter((o) => o.n > 0);

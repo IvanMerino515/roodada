@@ -176,7 +176,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                 <Link href={g.path} className="font-display text-h4 uppercase hover:underline">
                   {g.nombre} <span className="eyebrow num opacity-70">{n(g.n)}</span>
                 </Link>
-                <ul className="grid gap-0.5 list-none m-0 p-0 text-small">
+                {g.familias.length > 0 && <ul className="grid gap-0.5 list-none m-0 p-0 text-small">
                   {g.familias.map((f) => (
                     <li key={f.path}>
                       <Link href={f.path} className="flex justify-between gap-1 hover:underline">
@@ -184,7 +184,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                       </Link>
                     </li>
                   ))}
-                </ul>
+                </ul>}
               </div>
             ))}
             {acc.some((g) => g.path === "/accesorios/luces") && (
@@ -267,7 +267,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                         <Link href={g.path} className="font-display text-h4 uppercase">
                           {g.nombre} <span className="eyebrow num opacity-70">{n(g.n)}</span>
                         </Link>
-                        <ul className="grid list-none m-0 p-0">
+                        {g.familias.length > 0 && <ul className="grid list-none m-0 p-0">
                           {g.familias.map((f) => (
                             <li key={f.path}>
                               <Link href={f.path} className="flex justify-between gap-1 py-1 border-b border-border">
@@ -275,7 +275,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                               </Link>
                             </li>
                           ))}
-                        </ul>
+                        </ul>}
                       </div>
                     ))}
                     {acc.some((g) => g.path === "/accesorios/luces") && (

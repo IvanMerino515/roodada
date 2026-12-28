@@ -91,7 +91,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   };
 }
 
-const normalize = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+export const normalize = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export function applyFilters(bikes: Bike[], f: CatalogFilters): Bike[] {
   const words = f.q ? normalize(f.q).split(/\s+/).filter(Boolean) : [];

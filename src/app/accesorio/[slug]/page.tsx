@@ -74,7 +74,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
   const salida = textoSalida(p);
   const peculiaridad = typeof p.specs.peculiaridad_i === "string" ? p.specs.peculiaridad_i : null;
   const preguntas = preguntasProducto(p, { comprobado: f.comprobado, hermanos: f.hermanos });
-  const camino = migas(p.familia);
+  const camino = migas(p.familia, p.specs);
   const precio = <span className="font-display text-h3 num">{precioTexto(p)}</span>;
 
   return (
@@ -255,7 +255,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
         )}
         {f.otrasVersiones.length > 0 && (
           <div>
-            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones de este reloj</p>
+            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones de este smartwatch</p>
             <ul className="list-none m-0 px-2 py-1 border-t border-border grid gap-0.5">
               {f.otrasVersiones.map((x) => (
                 <li key={x.id}>

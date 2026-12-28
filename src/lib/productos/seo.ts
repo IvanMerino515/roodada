@@ -39,7 +39,7 @@ export function productoJsonLd(p: Producto, fotos: { url: string }[]) {
     image: [...new Set([p.foto, ...fotos.map((x) => x.url)].filter((x): x is string => !!x))].slice(0, 5).map(abs),
     brand: { "@type": "Brand", name: p.marca },
     model: p.modelo,
-    category: `Accesorios de ciclismo > ${GRUPOS[f.grupo].nombre} > ${f.plural}`,
+    category: `Accesorios de ciclismo > ${f.grupo ? `${GRUPOS[f.grupo].nombre} > ` : ""}${f.plural}`,
     ...(sku ? { sku } : {}),
     ...(ean && GTIN.test(ean) ? { gtin: ean } : {}),
     ...(p.peso ? { weight: { "@type": "QuantitativeValue", value: p.peso, unitCode: "GRM" } } : {}),

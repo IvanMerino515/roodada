@@ -50,6 +50,12 @@ const FILTROS_COMPARADOR = [
   "platos", "gama", "q", "orden", "pagina",
 ];
 
+// Lo mismo para los listados de accesorios (filtrosDe en src/lib/productos/filtros.ts)
+const FILTROS_ACCESORIOS = [
+  "tipo", "subtipo", "marca", "precioMin", "precioMax", "q", "orden", "pagina", "energia", "autonomia", "lumenes", "freno",
+  "alcance", "navegacion", "pantalla", "esfera",
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   // VPS (26-11-2026): servidor autónomo en .next/standalone (scripts/vps/deploy.sh). Un solo proceso que
@@ -71,6 +77,11 @@ const nextConfig: NextConfig = {
       // Comparador con filtros (28-11-2026): cada combinación sería una página casi igual para Google. Solo se
       // indexa /comparador sin filtros (las páginas de /bicis y /marcas ya cubren tipo, precio y marca); los
       // enlaces sí se siguen, para que Google llegue a las fichas
+      ...FILTROS_ACCESORIOS.map((key) => ({
+        source: "/accesorios/:path*",
+        has: [{ type: "query" as const, key }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, follow" }],
+      })),
       ...FILTROS_COMPARADOR.map((key) => ({
         source: "/comparador",
         has: [{ type: "query" as const, key }],
@@ -81,8 +92,15 @@ const nextConfig: NextConfig = {
   // En producción, cualquier dirección *.vercel.app (roodada-d4fa, roodada-dhth…) se manda a roodada.com
   // (M3): evita copias indexables. Solo en la compilación de producción: las previews siguen funcionando
   async redirects() {
-    if (process.env.VERCEL_ENV !== "production") return [];
+    // «Electrónica» se quitó (Edgar, 28-12-2026): ciclocomputadores y relojes van sueltos
+    // y los relojes se llaman smartwatches
+    const propios = [
+      { source: "/accesorios/electronica", destination: "/accesorios", permanent: true },
+      { source: "/accesorios/relojes-gps", destination: "/accesorios/smartwatches", permanent: true },
+    ];
+    if (process.env.VERCEL_ENV !== "production") return propios;
     return [
+      ...propios,
       {
         source: "/:path*",
         has: [{ type: "host", value: "(?<sub>.+)\\.vercel\\.app" }],

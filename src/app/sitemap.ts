@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import { getCatalog, getFechasFichas, getSlugs } from "@/lib/catalog/load";
 import { POSTS } from "@/lib/cuaderno";
 import { aLaVenta, allLandings, marcaTipoLandings, MIN_BICIS } from "@/lib/landings";
-import { FAMILIAS, FAMILIAS_ORDEN, GRUPOS, rutaFamilia, rutaGrupo } from "@/lib/productos/familias";
+import { menuAccesorios } from "@/lib/productos/familias";
 import { getProductos } from "@/lib/productos/load";
 
 const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -12,12 +12,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [slugs, bikes, fechas, productos] = await Promise.all([getSlugs(), getCatalog({ sizes: false }), getFechasFichas(), getProductos().catch(() => [])]);
   // Productos que no son bicis: solo los publicados (en local salen también los de prueba, que no se indexan) y sus listados con algo
   const publicados = productos.filter((p) => p.publicado);
-  const conFamilia = new Set(publicados.map((p) => p.familia));
   const listados = publicados.length
     ? [
         "/accesorios",
-        ...(Object.keys(GRUPOS) as (keyof typeof GRUPOS)[]).filter((g) => FAMILIAS_ORDEN.some((f) => FAMILIAS[f].grupo === g && conFamilia.has(f))).map(rutaGrupo),
-        ...FAMILIAS_ORDEN.filter((f) => conFamilia.has(f)).map(rutaFamilia),
+        ...menuAccesorios(publicados).flatMap((g) => [g.path, ...g.familias.map((x) => x.path)]),
       ]
     : [];
   // Marcas con página indexable (las de menos de MIN_BICIS bicis no se indexan)

@@ -87,8 +87,10 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
 - Gana (en amarillo y con ●) el menor precio y peso, y lo mayor en agua, garantía, pantalla, campos por página, autonomía, capacidad, memoria y RAM.
 - «Avisos de cruces de senderos» (`trail_junction_alerts`) solo sale aquí. Con pila, «No aplica» en autonomía y carga; sin GPS, «Sin GPS» en satélites y multibanda.
 - Una lista en otro orden («ANT+, Bluetooth») no cuenta como diferencia.
-- **Listados** `/accesorios`, `/accesorios/luces`, `/accesorios/luces/{delanteras,traseras,con-radar}`, `/accesorios/electronica`,
-  `/accesorios/ciclocomputadores`, `/accesorios/relojes-gps`: destino de las migas. Sin productos publicados no se indexan.
+- **Orden de accesorios (Edgar, 28-12-2026):** Luces (Luces delanteras, Luces traseras, Luces con radar) · Ciclocomputadores (con GPS, sin GPS) · Smartwatches deportivos (con GPS, sin GPS; `SECCIONES` en `familias.ts`, por `has_gps`; el que no publica el dato no va en ninguna). Sin «Electrónica» (`/accesorios/electronica` redirige a `/accesorios`). Sale igual en el menú, las migas, el índice y los filtros (`menuAccesorios`). El índice y Luces enseñan cada familia en su bloque, también al filtrar: nunca se mezclan. Tipo y Subtipo cambian de página al elegirlos.
+- **Barra de filtros** en todos los listados (Edgar, 28-12-2026, como la del comparador de bicis): Tipo (cambia de página), Marca, Presupuesto, Orden, Buscar y los propios de cada familia. Lógica y pruebas en `src/lib/productos/filtros.ts` (`filtrosDe`): focos → lúmenes, autonomía y energía; traseras → lúmenes, energía y luz de freno; radar → alcance, autonomía y luz de freno; ciclocomputadores → navegación, pantalla y autonomía; relojes → esfera, navegación y autonomía. Quien no publica el dato no sale al filtrar por él y se dice cuántos son. 24 por página; con filtros, `noindex`. **Si añades un filtro, añádelo en `FILTROS_ACCESORIOS` (`next.config.ts`).**
+- **Listados** `/accesorios`, `/accesorios/luces`, `/accesorios/luces/{delanteras,traseras,con-radar}`,
+  `/accesorios/ciclocomputadores`, `/accesorios/smartwatches[/con-gps|/sin-gps]` (la antigua `/accesorios/relojes-gps` redirige): destino de las migas. Sin productos publicados no se indexan.
 - **Salida** por `/ir/<slug>` como las bicis (clic apuntado, afiliado solo para personas). Solo PVP sin tienda: a la web de la marca.
 - **Precios con céntimos** (`eurExacto`): «99,95 €», nunca «100 €».
 - **`data_notes` no se enseña** (lleva notas internas de captura, p. ej. lo de las condiciones de Garmin). Lo que haya que avisar

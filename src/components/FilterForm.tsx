@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, startTransition, useContext, useState, type FormEvent, type ReactNode } from "react";
 
+import { rutaElegida } from "@/lib/productos/familias";
 import { startNavProgress } from "./NavProgress";
 
 const MoreFilters = createContext<{ open: boolean; toggle: () => void } | null>(null);
@@ -14,8 +15,10 @@ const MoreFilters = createContext<{ open: boolean; toggle: () => void } | null>(
  * Con JavaScript, "Aplicar" navega dentro de la web en lugar de recargarla: la lista de bicis se funde
  * con la nueva y el total cuenta hasta la cifra nueva.
  * `auto`: se aplica al elegir, sin botón, y no deja una página en el historial por cada cambio.
+ * `porTipo` (accesorios): Tipo y Subtipo son páginas, no parámetros. Se va a ellas al
+ * elegirlas, para que los demás filtros sean siempre los de ese tipo; sin JavaScript redirige el servidor.
  */
-export function FilterForm({ children, action, auto = false }: { children: ReactNode; action: string; auto?: boolean }) {
+export function FilterForm({ children, action, auto = false, porTipo = false }: { children: ReactNode; action: string; auto?: boolean; porTipo?: boolean }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -25,13 +28,15 @@ export function FilterForm({ children, action, auto = false }: { children: React
     new FormData(e.currentTarget).forEach((v, k) => {
       if (typeof v === "string" && v !== "") params.append(k, v);
     });
+    const ruta = porTipo ? rutaElegida(params.get("tipo") ?? action, params.get("subtipo")) : action;
+    if (porTipo) ["tipo", "subtipo"].forEach((k) => params.delete(k));
     const qs = params.toString();
     startNavProgress();
-    startTransition(() => router[auto ? "replace" : "push"](qs ? `${action}?${qs}` : action, { scroll: false }));
+    startTransition(() => router[auto ? "replace" : "push"](qs ? `${ruta}?${qs}` : ruta, { scroll: false }));
   };
   return (
     <MoreFilters.Provider value={{ open, toggle: () => setOpen((o) => !o) }}>
-      <form method="get" action={action} onSubmit={submit} onChange={auto ? (e) => e.currentTarget.requestSubmit() : undefined} aria-label="Filtros" data-open={open || undefined} className="group/filtros border-b border-border">
+      <form method="get" action={action} onSubmit={submit} onChange={(e) => { if (auto || (porTipo && /^(sub)?tipo$/.test((e.target as unknown as HTMLSelectElement).name))) e.currentTarget.requestSubmit(); }} aria-label="Filtros" data-open={open || undefined} className="group/filtros border-b border-border">
         {children}
       </form>
     </MoreFilters.Provider>

@@ -7,7 +7,7 @@ import { getCatalog } from "./catalog/load";
 import { POSTS } from "./cuaderno";
 import { CATEGORY_LABEL, priceLabel } from "./format";
 import { aLaVenta, allLandings } from "./landings";
-import { FAMILIAS, FAMILIAS_ORDEN, GRUPOS, rutaFamilia, rutaGrupo, type Grupo } from "./productos/familias";
+import { FAMILIAS, listadoDe, menuAccesorios } from "./productos/familias";
 import { getProductos } from "./productos/load";
 import { aLaVentaProducto, precioTexto } from "./productos/precio";
 
@@ -21,7 +21,7 @@ const FIJAS: Entrada[] = [
   { tipo: "seccion", titulo: "Cuaderno de ruta", sub: "Guías, historias y datos", href: "/cuaderno", texto: "cuaderno de ruta blog guias historias articulos posts" },
   { tipo: "seccion", titulo: "Comparador de luces", sub: "Compara luces dato a dato", href: "/comparativa/luces", texto: "comparador comparar luces focos radar" },
   { tipo: "seccion", titulo: "Comparador de ciclocomputadores", sub: "Compara ciclocomputadores dato a dato", href: "/comparativa/ciclocomputadores", texto: "comparador comparar ciclocomputadores gps cuentakilometros" },
-  { tipo: "seccion", titulo: "Comparador de relojes", sub: "Compara relojes GPS dato a dato", href: "/comparativa/relojes", texto: "comparador comparar relojes gps" },
+  { tipo: "seccion", titulo: "Comparador de smartwatches", sub: "Compara smartwatches dato a dato", href: "/comparativa/relojes", texto: "comparador comparar smartwatches relojes gps" },
 ];
 
 /** Más formas de llamar a lo mismo, para que «radar» o «cuentakilómetros» lleguen a su sección */
@@ -67,13 +67,12 @@ export async function getIndiceBusqueda(): Promise<Indice> {
     if (l.clase === "precio") continue;
     out.push({ tipo: "seccion", titulo: l.titulo, sub: `${int(venta.filter(l.filtro).length)} bicis`, href: `/bicis/${l.ruta.join("/")}`, texto: `${l.titulo} ${l.ruta.join(" ")}`, peso: venta.filter(l.filtro).length });
   }
-  for (const f of FAMILIAS_ORDEN) {
-    const n = productos.filter((p) => p.familia === f).length;
-    if (n) out.push({ tipo: "seccion", titulo: FAMILIAS[f].plural, sub: `${int(n)} productos`, href: rutaFamilia(f), texto: `${FAMILIAS[f].plural} ${FAMILIAS[f].singular} ${SINONIMOS[f] ?? ""}`, peso: n });
-  }
-  for (const g of Object.keys(GRUPOS) as Grupo[]) {
-    const n = productos.filter((p) => FAMILIAS[p.familia].grupo === g).length;
-    if (n) out.push({ tipo: "seccion", titulo: GRUPOS[g].nombre, sub: `${int(n)} productos`, href: rutaGrupo(g), texto: `${GRUPOS[g].nombre} accesorios`, peso: n });
+  for (const g of menuAccesorios(productos)) {
+    for (const x of [{ titulo: g.nombre, path: g.path, n: g.n }, ...g.familias]) {
+      const l = listadoDe(x.path.split("/").slice(2));
+      const f = l?.clase === "familia" ? l.familia : null;
+      out.push({ tipo: "seccion", titulo: x.titulo, sub: `${int(x.n)} productos`, href: x.path, texto: `${x.titulo} ${f ? `${FAMILIAS[f].singular} ${SINONIMOS[f] ?? ""}` : "accesorios"}`, peso: x.n });
+    }
   }
 
   // Bicis (todas las que tienen ficha; a la venta, delante)

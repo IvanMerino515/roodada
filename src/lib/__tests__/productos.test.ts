@@ -39,6 +39,8 @@ describe("familias", () => {
     expect(listadoDe(["luces"])).toEqual({ clase: "grupo", grupo: "luces" });
     expect(listadoDe([])).toEqual({ clase: "indice" });
     expect(listadoDe(["no-existe"])).toBeNull();
+    expect(migas("reloj", { has_gps: true }).map((x) => x.ruta)).toEqual(["/accesorios", "/accesorios/smartwatches", "/accesorios/smartwatches/con-gps"]);
+    expect(listadoDe(["smartwatches", "con-gps"])).toMatchObject({ familia: "reloj", seccion: { ruta: "con-gps" } });
   });
 });
 
@@ -360,12 +362,14 @@ describe("SEO", () => {
 });
 
 describe("menuAccesorios", () => {
-  it("agrupa por luces y electrónica, sin familias ni grupos vacíos", async () => {
+  it("Luces con las suyas dentro y lo demás suelto, sin nada vacío", async () => {
     const { menuAccesorios } = await import("../productos/familias");
     expect(menuAccesorios([])).toEqual([]);
-    const m = menuAccesorios([{ familia: "luz-radar" }, { familia: "luz-radar" }, { familia: "reloj" }]);
-    expect(m.map((g) => [g.nombre, g.n])).toEqual([["Luces", 2], ["Electrónica", 1]]);
+    const m = menuAccesorios([{ familia: "luz-radar", specs: {} }, { familia: "luz-radar", specs: {} }, { familia: "reloj", specs: { has_gps: false } }, { familia: "reloj", specs: {} }]);
+    expect(m.map((g) => [g.nombre, g.n])).toEqual([["Luces", 2], ["Smartwatches deportivos", 2]]);
     expect(m[0].familias).toEqual([{ titulo: "Luces con radar", path: "/accesorios/luces/con-radar", n: 2 }]);
+    // El que no dice si lleva GPS no se mete en ninguna sección
+    expect(m[1].familias).toEqual([{ titulo: "Smartwatches sin GPS", path: "/accesorios/smartwatches/sin-gps", n: 1 }]);
   });
 });
 
