@@ -17,7 +17,7 @@ import { eur, priceLabel } from "@/lib/format";
 import { ORDEN_RESTO, ordenarResto, recommend, ROLE_LABELS, type OrdenResto, type Recommendation, type RequisitoInfo } from "@/lib/recommender";
 import type { Scored } from "@/lib/recommender/score";
 import {
-  answersToSearch, CUESTAS, ELECTRIC, grupoFor, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, platoFor, PLATOS, PRIORITIES, superior, TERRENOS, terrenosDe, usoLabel, parseAnswers, type Answers,
+  answersToSearch, CUESTAS, ELECTRIC, grupoFor, GRUPOS, GUARDAR, IMPRESCINDIBLES, KM_DIA, LEVELS, platoFor, PLATOS, MANDA, PRIORITIES, superior, TERRENOS, terrenosDe, usoLabel, parseAnswers, type Answers,
 } from "@/lib/recommender/questions";
 
 export const metadata: Metadata = {
@@ -69,6 +69,7 @@ async function Results({ params }: { params: Record<string, string | string[] | 
           presupuesto: presupuestoTramo(answers.presupuesto),
           altura: alturaTramo(answers.altura),
           prioridades: answers.prioridades,
+          manda: answers.manda ?? null,
           terreno: answers.terreno ?? null,
           terreno2: answers.terreno2 ?? null,
           imprescindibles: answers.imprescindibles ?? [],
@@ -327,6 +328,7 @@ function Summary({ answers: a }: { answers: Answers }) {
     ["Altura", `${a.altura} cm`, `Mides ${a.altura} cm`],
     ...(a.entrepierna ? [["Entrepierna", `${a.entrepierna} cm`, `entrepierna ${a.entrepierna} cm`] as Item] : []),
     ...(a.prioridades.length ? [["Prioridad", a.prioridades.map((p) => PRIORITIES[p].label).join(", ")] as Item] : []),
+    ...(a.manda ? [["Pesa más", MANDA[a.manda].label] as Item] : []),
     ...(a.km ? [["Al día", KM_DIA[a.km].label] as Item] : []),
     ...(a.cuestas ? [["Cuestas", CUESTAS[a.cuestas]] as Item] : []),
     ...(a.guardar ? [["Guardar", GUARDAR[a.guardar].label] as Item] : []),

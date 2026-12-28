@@ -2,26 +2,34 @@
 import type { LevelKey } from "./questions";
 import type { ScoreKey } from "./score";
 
-/** Puntuación = 100 · (talla · T + calidad-precio · V + prioridades · P). Deben sumar 1. */
-export const WEIGHTS = { talla: 0.25, valor: 0.2, prioridades: 0.55 } as const;
+/**
+ * Puntuación = 100 · (lo que ha dicho · 0,7 + calidad-precio · 0,3) (Edgar, 28-12-2026). La talla no puntúa: sin talla
+ * no sale, y si es estimada o está entre dos, se avisa.
+ */
+export const WEIGHTS = { valor: 0.3, prioridades: 0.7 } as const;
 
-/** Valor de cada tipo de ajuste de talla */
-export const SIZE_FIT_SCORE = { oficial: 1, estimada: 0.8, entre: 0.6, unica: 0.6 } as const;
-
-/** Peso de una prioridad elegida por el usuario frente a una implícita por su nivel */
-export const PRIORITY_WEIGHT = { elegida: 1, implicita: 0.5 } as const;
+/**
+ * Cómo se reparten esos 70 según «¿Qué pesa más para ti?»: terreno y uso · lo que elige (o lo de su nivel) · presupuesto.
+ * Sin respuesta, por igual.
+ */
+export const REPARTO = {
+  igual: { terreno: 30, gustos: 30, presupuesto: 10 },
+  terreno: { terreno: 45, gustos: 20, presupuesto: 5 },
+  gustos: { terreno: 20, gustos: 45, presupuesto: 5 },
+  bolsillo: { terreno: 25, gustos: 25, presupuesto: 20 },
+} as const;
 
 /**
  * Prioridades según el tipo de Roodador. `base`: las que cuentan si no elige ninguna (novato y curioso
- * nunca eligen). `implicitas`: se suman siempre con peso PRIORITY_WEIGHT.implicita.
+ * nunca eligen). `implicitas`: se suman siempre, elija lo que elija.
  */
 export const LEVEL_PRIORITIES: Record<LevelKey, { base: ScoreKey[]; implicitas: ScoreKey[] }> = {
   // Sin «ahorro» implícito (30-11-2026): el presupuesto ya dice cuánto quiere gastar; el ahorro lo da su papel
   novato: { base: ["comodidad"], implicitas: [] },
   curioso: { base: ["comodidad", "componentes"], implicitas: [] },
   avanzado: { base: ["componentes", "ligereza"], implicitas: [] },
-  // El experto compite: además de lo que elija, cuentan la postura deportiva y el potenciómetro
-  experto: { base: ["componentes", "ligereza"], implicitas: ["rendimiento", "potencia"] },
+  // El experto compite: postura deportiva, ligereza y potenciómetro. Sin componentes, para no repetir al avanzado (28-12-2026)
+  experto: { base: ["rendimiento", "ligereza"], implicitas: ["potencia"] },
 };
 
 /** Multiplicador si la bici supera el presupuesto (solo «Si estiras un poco») */

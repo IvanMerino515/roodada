@@ -18,6 +18,8 @@ export type Specs = {
   drivetrain: string | null;
   /** Dientes de los platos («50/34», «40»); null si la marca no los publica */
   chainrings: string | null;
+  /** Piñones del cassette («11-34»); null si la marca no los publica */
+  cassetteRange: string | null;
   brakes: string | null;
   suspension: "rigida" | "delantera" | "doble" | null;
   travelFrontMm: number | null;
@@ -86,10 +88,10 @@ export type Bike = {
   /** Percentiles dentro de su cohorte (categoría + eléctrica), 0 = mínimo, 1 = máximo */
   /**
    * weightAny: como weight, pero con el peso estimado cuando la marca no publica el oficial (comparado con los pesos
-   * oficiales de su cohorte). Lo usa el recomendador; la nota calidad-precio sigue usando solo el oficial.
+   * oficiales de su cohorte). Lo usan el recomendador y la nota calidad-precio (ahí, a media fuerza).
    */
   pct: { price: number; weight: number | null; weightAny: number | null; tyre: number | null; battery: number | null };
-  /** Nota calidad-precio 0–10 (quality.ts) */
+  /** Nota calidad-precio 0–10 (calidad.ts; en infantil, quality.ts) */
   quality: QualityScore;
 };
 

@@ -125,7 +125,12 @@ describe("respuestas en la URL", () => {
   });
   it("como mucho dos prioridades", () => {
     const params = Object.fromEntries(new URLSearchParams(answersToSearch(a)));
-    expect(parseAnswers({ ...params, prioridades: "comodidad,ligereza,ahorro" })).toBeNull();
+    expect(parseAnswers({ ...params, prioridades: "comodidad,ligereza,versatilidad" })).toBeNull();
+  });
+  it("«¿Qué pesa más para ti?» va en la URL; los enlaces antiguos con «ahorro» siguen valiendo", () => {
+    const params = Object.fromEntries(new URLSearchParams(answersToSearch({ ...a, manda: "terreno" })));
+    expect(parseAnswers(params)?.manda).toBe("terreno");
+    expect(parseAnswers({ ...params, manda: undefined, prioridades: "ahorro,ligereza" })).toMatchObject({ manda: "bolsillo", prioridades: ["ligereza"] });
   });
 });
 

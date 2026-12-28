@@ -58,16 +58,17 @@ const say = (a: Answers, v: Voice) => v[a.nivel];
 const words = (a: Answers) => a.nivel === "novato" || a.nivel === "curioso";
 
 /** Cómo se nombra lo que pidió en «Pediste …:» */
-const ASKED: Record<PriorityKey, string> = {
+const ASKED: Record<PriorityKey | "ahorro", string> = {
   comodidad: "comodidad",
   ligereza: "ligereza",
   componentes: "buenos componentes",
-  ahorro: "gastar poco",
+  ahorro: "gastar lo justo",
   versatilidad: "versatilidad",
   autonomia: "autonomía",
   ciudad: "que venga lista para ciudad",
 };
-const chose = (a: Answers, key: ScoreKey): key is PriorityKey => (a.prioridades as string[]).includes(key);
+const chose = (a: Answers, key: ScoreKey): key is PriorityKey | "ahorro" =>
+  key === "ahorro" ? a.manda === "bolsillo" : (a.prioridades as string[]).includes(key);
 const asked = (a: Answers, key: ScoreKey, text: string, brand = "") => (chose(a, key) ? `Pediste ${ASKED[key]}: ${uncap(text, brand)}` : text);
 
 const ciudadKit = (b: Bike) =>
@@ -80,6 +81,9 @@ const ciudadKit = (b: Bike) =>
 
 /** Quien compite o eligió «carretera rápida» quiere una postura deportiva: no se le avisa de ella */
 const wantsSpeed = (a: Answers) => effectivePriorities(a).has("rendimiento") || a.uso === "carretera-rapida";
+/** «plato de 34 con piñón de 34»: el más fácil que lleva */
+const desarrollo = (b: Bike) =>
+  `plato de ${Math.min(...b.specs.chainrings!.match(/\d+/g)!.map(Number))} con piñón de ${Math.max(...b.specs.cassetteRange!.match(/\d+/g)!.map(Number))}`;
 const sportBike = (b: Bike) => b.category !== "bici-urbana" && b.category !== "bici-infantil";
 const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 const tierName = (t: number) => TIER_LABELS[t];
@@ -309,6 +313,14 @@ function priorityPros(r: Scored, c: Ctx): Tagged[] {
       case "cargable":
         push("cargable", weight, v >= 0.7 ? `Pesa ${kgB(r.bike)}: fácil de subir en brazos al tren o por escaleras` : null);
         break;
+      case "desarrollo":
+        push("desarrollo", weight, v >= 0.75 ? say(c.a, {
+          novato: "Marchas fáciles para subir puertos",
+          curioso: "Marchas fáciles para subir puertos",
+          avanzado: `Desarrollo fácil para subir: ${desarrollo(r.bike)}`,
+          experto: `Desarrollo fácil para subir: ${desarrollo(r.bike)}`,
+        }) : null);
+        break;
       case "presupuesto":
         break; // no es un mérito que contar: solo ordena
       case "geometria":
@@ -407,8 +419,8 @@ function buildPros(r: Scored, role: RoleKey, c: Ctx): string[] {
   const gs = groupsetPro(r, c);
   if (gs) list.push({ key: "componentes", text: gs });
   if (r.bike.specs.powerMeter && sportBike(r.bike)) list.push({ key: "potencia", text: "Potenciómetro de serie: mides tus vatios sin comprar nada más" });
-  if (r.bike.category !== "bici-infantil" && r.bike.quality.total >= 6.5)
-    list.push({ key: "calidad", text: `Calidad-precio ${dec(r.bike.quality.total)}/10 frente a las de su tipo` });
+  if (r.bike.category !== "bici-infantil" && r.bike.quality.total >= 7)
+    list.push({ key: "calidad", text: `Calidad-precio ${dec(r.bike.quality.total)}/10: trae más de lo normal a su precio` });
   const size = sizePro(r, c);
   if (size) list.push({ key: "talla", text: size });
   const out: Tagged[] = [];
@@ -487,6 +499,9 @@ function unmetCons(r: Scored, c: Ctx): Tagged[] {
       }
       case "cargable":
         if (weightOf(b) !== null) out.push({ key: "cargable", text: `Pesa ${kgB(b)}: pesada para subirla en brazos al tren o por escaleras` });
+        break;
+      case "desarrollo":
+        out.push({ key: "desarrollo", text: words(c.a) ? "Marchas duras para subir puertos" : `Desarrollo duro para puertos: ${desarrollo(b)}` });
         break;
       case "presupuesto":
         break; // no es un defecto: sale en «La que te ahorra dinero»
@@ -609,7 +624,7 @@ function postureCons(r: Scored, c: Ctx): Tagged[] {
 function weakestCon(r: Scored, c: Ctx): Tagged {
   const b = r.bike;
   const cands: { v: number; t: Tagged }[] = [];
-  if (b.category !== "bici-infantil") cands.push({ v: b.quality.total / 10, t: { key: "calidad", text: `Su punto menos fuerte: calidad-precio ${dec(b.quality.total)}/10 frente a las de su tipo` } });
+  if (b.category !== "bici-infantil") cands.push({ v: b.quality.total / 10, t: { key: "calidad", text: `Su punto menos fuerte: calidad-precio ${dec(b.quality.total)}/10 frente a las de su tipo y precio` } });
   if (b.pct.weightAny !== null && weightOf(b) !== null)
     cands.push({ v: 1 - b.pct.weightAny, t: { key: "ligereza", text: `Su punto menos fuerte: pesa ${kgB(b)}, más que el ${pct(b.pct.weightAny)} de las de su tipo` } });
   if (weightOf(b) === null) cands.push({ v: 0.45, t: { key: "ligereza", text: `${b.brand} no publica el peso` } });
@@ -636,7 +651,7 @@ const PRIORITY_NAME: Partial<Record<ScoreKey, string>> = {
   aero: "aerodinámica", geometria: "geometría parecida a la tuya", alcance: "autonomía para tus km", par: "motor para cuestas",
   plegable: "que sea plegable", cargable: "poco peso para subirla en brazos", presupuesto: "aprovechar tu presupuesto",
   recorrido: "la suspensión que pide tu terreno", telescopica: "tija telescópica", cargo: "que sea de carga",
-  alforjas: "portabultos para alforjas",
+  alforjas: "portabultos para alforjas", desarrollo: "desarrollo para subir",
 };
 
 function whyLine(r: Scored, role: RoleKey, c: Ctx): string {
@@ -738,7 +753,7 @@ function story(r: Scored, role: RoleKey, c: Ctx, pros: string[], cons: string[])
   // Calidad-precio y encaje
   out.push(
     bike.category !== "bici-infantil"
-      ? `Su nota calidad-precio es ${dec(bike.quality.total)}/10 comparada con las ${bike.electric ? "eléctricas" : "bicis"} de su tipo: mide componentes, precio, cuadro y peso.${r.falta ? "" : ` En total, encaja un ${r.score} % con lo que nos has contado.`}`
+      ? `Su nota calidad-precio es ${dec(bike.quality.total)}/10 (6 es lo normal): compara lo que trae con lo que suelen traer las ${bike.electric ? "eléctricas" : "bicis"} de su tipo por ese precio.${r.falta ? "" : ` En total, encaja un ${r.score} % con lo que nos has contado.`}`
       : `En total, encaja un ${r.score} % con lo que nos has contado.`,
   );
   return out;

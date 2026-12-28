@@ -40,7 +40,7 @@ export function preguntasFicha(bike: Bike, alternativas: Bike[]): Pregunta[] {
     const barata = Math.round((1 - bike.pct.price) * 100);
     out.push({
       q: `¿Es cara la ${nombre} para ser una bici de ${tipo}?`,
-      a: `Cuesta ${eur(bike.priceCents)}: más barata que el ${barata} % de las bicis de ${CATEGORY_LABEL[bike.category].toLowerCase()}${bike.electric ? " eléctricas" : ""} del catálogo. Su nota calidad-precio es ${bike.quality.total.toLocaleString("es-ES")}/10.`,
+      a: `Cuesta ${eur(bike.priceCents)}: más barata que el ${barata} % de las bicis de ${CATEGORY_LABEL[bike.category].toLowerCase()}${bike.electric ? " eléctricas" : ""} del catálogo. Su nota calidad-precio es ${bike.quality.total.toLocaleString("es-ES")}/10 (6 es lo normal): compara lo que trae con lo que suelen traer las de su tipo por ese precio.`,
     });
   }
 

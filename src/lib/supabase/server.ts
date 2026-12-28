@@ -35,14 +35,17 @@ export async function selectAll<T>(
   table: string,
   columns: string,
   orderBy: string,
-  options: { pageSize?: number; notNull?: string } = {},
+  options: { pageSize?: number; notNull?: string; in?: [column: string, values: string[]] } = {},
 ): Promise<T[]> {
   const { pageSize = 1000, notNull } = options;
   const db = supabase();
   const query = (from: number, count: boolean) => {
     let q = db.from(table).select(columns, count ? { count: "exact" } : undefined);
     if (notNull) q = q.not(notNull, "is", null);
-    return q.order(orderBy).range(from, from + pageSize - 1);
+    if (options.in) q = q.in(...options.in);
+    // «a,b»: por varias columnas, cuando una sola se repite (sin orden único, las páginas pierden filas)
+    for (const c of orderBy.split(",")) q = q.order(c);
+    return q.range(from, from + pageSize - 1);
   };
   const page = (from: number, count = false) => reintentar(() => query(from, count));
 

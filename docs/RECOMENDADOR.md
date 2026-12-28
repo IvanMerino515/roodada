@@ -17,25 +17,36 @@ Documento vivo. Si cambias la lógica de `src/lib/recommender/`, actualízalo. O
 
 ## Datos
 
-`getCatalog()` (`src/lib/catalog/load.ts`) carga `variant_listing` + `variant_sizes` + `score_formulas` una vez, con caché de horas (`cacheTag("catalogo")`), y `buildCatalog()` calcula percentiles por cohorte (categoría + eléctrica o no) y la nota calidad-precio. Todo lo demás (guía, comparador, comparativa) trabaja sobre esa copia en memoria. `getBikeDetail(id)` trae solo para la ficha la geometría, los componentes, las fotos y la oferta.
+`getCatalog()` (`src/lib/catalog/load.ts`) carga `variant_listing` + `variant_sizes` + `score_formulas` una vez, con caché de horas (`cacheTag("catalogo")`), y `buildCatalog()` calcula percentiles por cohorte (categoría + eléctrica o no) y la nota calidad-precio (`getCatalogStats()` guarda lo mismo, ya calculado, para las fichas sueltas). Todo lo demás (guía, comparador, comparativa) trabaja sobre esa copia en memoria. `getBikeDetail(id)` trae solo para la ficha la geometría, los componentes, las fotos y la oferta.
 
 Fotos: se sirven desde la web de cada marca a través del optimizador de imágenes de Next (WebP/AVIF, caché de 31 días). Si una marca empieza a bloquearlas, se copian a Supabase Storage (`media.storage_path`).
 
 ## Nota calidad-precio (0–10)
 
-`src/lib/recommender/quality.ts`. Usa los pesos de `score_formulas` en Supabase (v1: componentes 0,30 · precio 0,25 · cuadro 0,20 · peso 0,15 · posventa 0,10), así que se pueden cambiar sin desplegar.
+Cerrada con Edgar el 28-12-2026. `src/lib/recommender/calidad.ts` (nota y explicación) y `src/lib/catalog/piezas.ts` (ruedas y suspensión, leídas de `variant_components`). **El precio no puntúa: es la vara de medir.**
 
-- **Componentes:** gama del grupo 1–5 (`tiers.ts`) más extras por cambio electrónico y frenos hidráulicos. En eléctricas, la media con el percentil de batería.
-- **Precio:** lo barata que es frente a su cohorte.
-- **Cuadro:** carbono/titanio 1 · aluminio 0,5 · acero 0,4.
-- **Peso:** lo ligera que es frente a su cohorte.
-- **Posventa:** aún sin datos. No cuenta, y su peso se reparte entre los demás.
-- Un dato ausente vale 0,5 y baja la cobertura, que se muestra en la ficha.
-- En infantil no se muestra: gama y material no reflejan la calidad de una bici infantil.
+`nota = 6 + (lo que trae − lo normal a su precio) / 10`, entre 0 y 10. Un 6 es lo normal.
+
+| Lo que trae (0–100) | Puntos |
+|---|---|
+| Carretera y gravel | grupo 35 · cuadro 20 · ruedas 20 · peso 15 · frenos 5 · potenciómetro 5 |
+| Montaña | suspensión 30 · grupo 25 · cuadro 15 · ruedas 10 · peso 10 · frenos 5 · tija telescópica 5 |
+| Ciudad | grupo 30 · luces, guardabarros y portabultos 25 · cuadro 15 · peso 15 · frenos 15 |
+| Eléctricas | motor y batería 40; los otros 60, repartidos como en su tipo |
+
+- **Lo normal a su precio:** curva (cuadrática en el logaritmo del precio) con las bicis a la venta de su categoría, eléctrica o no, y subtipo; en montaña, rígidas y dobles aparte. Subtipos con menos de 60 bicis se juntan en «resto».
+- **Dato que falta:** la mitad de los puntos y baja la cobertura. Peso estimado: a media fuerza.
+- **Ruedas:** carbono 1, aluminio 0,4. Si la ficha no dice el material, solo cuentan los modelos comprobados en la web (`MODELOS_CARBONO`, `MODELOS_ALUMINIO`); **para añadir uno, comprobarlo antes**.
+- **Suspensión:** gama del modelo por palabras clave (`SUSPENSION`), no recorrido.
+- **Etiquetas (ficha):** «Muy buena compra» 8 o más · «Buena compra» 7–7,9 · «Precio justo» 5,5–6,9 · «Las hay mejor equipadas» menos de 5,5.
+- **«Lo que suma» y «Lo que resta» (ficha):** hasta 3 y 3, frente a las de su grupo que cuestan ±10 %; con menos de 5 parecidas no se enseña. Los datos que faltan no se mencionan.
+- Sin precio no hay nota. En infantil no se enseña; por dentro usa la fórmula antigua (`quality.ts`, `score_formulas`).
 
 ## Preguntas (`questions.ts`)
 
-Orden: **tipo de Roodador → ¿eléctrica? → presupuesto (solo la bici) → uso → altura → terreno → tu bici → prioridades → imprescindibles** (`STEPS` en `Guide.tsx`). Los tres últimos, solo avanzado y experto; en infantil no hay terreno.
+Orden: **tipo de Roodador → ¿eléctrica? → presupuesto (solo la bici) → uso → altura → terreno → tu bici → prioridades → qué pesa más → imprescindibles** (`STEPS` en `Guide.tsx`). Tu bici, prioridades e imprescindibles, solo avanzado y experto; en infantil no hay terreno ni qué pesa más.
+
+**¿Qué pesa más para ti?** (`MANDA`, Edgar, 28-12-2026; opcional): todo por igual, mi terreno, lo que yo priorizo (solo avanzado y experto) o gastar lo justo. Sustituye a la prioridad «Gastar lo menos posible»; los enlaces antiguos con `prioridades=ahorro` valen como `manda=bolsillo`.
 
 **Dos usos o dos terrenos** (Edgar, 26-12-2026; todos los niveles):
 
@@ -59,12 +70,21 @@ En infantil no se aplica el filtro de eléctrica ni se preguntan prioridades.
 
 1. **Filtros duros** (`filters.ts`): uso → categoría + disciplinas (paseo: trekking y urbana), eléctrica, presupuesto (hasta el 100 %; solo «Si estiras un poco» puede pasarse un 10 % o 500 €, lo menor), en stock, talla que encaje, imprescindibles, grupo (ese o superior), marcas descartadas y su propia bici.
 2. **Requisitos del terreno** (`requisitos.ts`, auditoría del 30-11-2026): lo que define la respuesta no se compensa con lo demás. Tren o metro, o «hay que subirla por escaleras» → plegable (si hay menos de 3 en el presupuesto, también bicis de 13 kg o menos); carga o niños → de carga; cada tipo de montaña → su recorrido (XC 70–130 mm, trail 110–160, enduro 140–190, descenso 170 o más); viajar con alforjas → portabultos. Si alguna del presupuesto lo cumple, solo entran esas; si ninguna, entran todas y la página avisa desde cuánto hay y, si la quería eléctrica, cuántas sin motor sí lo cumplen.
-3. **Talla** (`sizing.ts`): oficial · estimada · entre dos tallas (solape, o hueco entre dos tallas de la tabla: BH deja huecos de hasta 16 cm) · talla única sin alturas publicadas (muchas plegables y de carga: solo en la guía, solo de 1,50 a 1,95 m y siempre con «pruébala»). Por encima o por debajo de toda la tabla, solo a ≤ 3 cm; si no, la bici queda fuera. Con entrepierna: holgura = entrepierna − standover. Entre dos tallas, si la elegida deja menos de 2 cm y la otra no, se cambia; si no pasa por encima del tubo, la talla puntúa la mitad.
-4. **Puntuación** (`score.ts`, pesos en `weights.ts`): `100 · (0,25 talla + 0,20 calidad-precio + 0,55 prioridades)`, × 0,85 si supera el presupuesto.
-   - Prioridades según el Roodador (`LEVEL_PRIORITIES`). Si no elige (novato y curioso nunca eligen), cuentan las de base con peso 1; las implícitas suman con peso 0,5.
-     - Novato: comodidad. Curioso: comodidad y componentes. Avanzado: componentes y ligereza. Experto: componentes y ligereza + postura deportiva y potenciómetro (implícitas).
-     - Para todos menos infantil, si no ha pedido gastar poco: aprovechar el presupuesto (implícita; del 80 % para arriba = 1), porque el presupuesto dice qué gama busca. La opción barata la da el papel «La que te ahorra dinero».
-   - Lo que sale de sus respuestas (terreno, cuestas, dónde la guarda, km por salida, su bici) pesa como lo elegido. Grupeta y competición quitan la comodidad que da el nivel; «un poco de todo» quita la postura deportiva.
+3. **Talla** (`sizing.ts`): oficial · estimada · entre dos tallas (solape, o hueco entre dos tallas de la tabla: BH deja huecos de hasta 16 cm) · talla única sin alturas publicadas (muchas plegables y de carga: solo en la guía, solo de 1,50 a 1,95 m y siempre con «pruébala»). Por encima o por debajo de toda la tabla, solo a ≤ 3 cm; si no, la bici queda fuera. Con entrepierna: holgura = entrepierna − standover. Entre dos tallas, si la elegida deja menos de 2 cm y la otra no, se cambia. La talla no da puntos (Edgar, 28-12-2026): decide si sale y qué aviso lleva.
+4. **Puntuación** (`score.ts`, pesos en `weights.ts`; Edgar, 28-12-2026): 70 puntos por lo que dice la persona + 30 por la nota calidad-precio, × 0,85 si supera el presupuesto. Los 70 se reparten según «¿Qué pesa más para ti?» (`REPARTO`):
+
+   | | Terreno y uso | Lo que elige | Presupuesto |
+   |---|---|---|---|
+   | Todo por igual (o sin contestar) | 30 | 30 | 10 |
+   | Mi terreno | 45 | 20 | 5 |
+   | Lo que yo priorizo | 20 | 45 | 5 |
+   | Gastar lo justo | 25 | 25 | 20 |
+
+   - Terreno y uso: lo que sale de sus respuestas (terreno, cuestas, dónde la guarda, km por salida, su bici). Si no sale nada, ese bloque no puntúa y se reparte entre los demás.
+   - Lo que elige; si no elige, lo de su nivel (`LEVEL_PRIORITIES`). Novato: comodidad. Curioso: comodidad y componentes. Avanzado: componentes y ligereza. Experto: postura deportiva y ligereza. El potenciómetro suma siempre en experto.
+   - Presupuesto: aprovecharlo (del 80 % para arriba = 1). Con «Gastar lo justo», al revés: 60 % o menos = 1, entero = 0. En infantil no cuenta.
+   - Grupeta y competición quitan la comodidad que da el nivel; «un poco de todo» quita la postura deportiva.
+   - Puertos (carretera y gravel): mitad ligereza, mitad desarrollo (plato pequeño ÷ piñón grande: 1 o menos = 1; 1,4 = 0; sin dato, neutro).
    - Ligereza = percentil de peso en su cohorte, con el peso estimado si la marca no publica el oficial (los textos dicen «estimado»). Para subirla en brazos (tren, escaleras) cuenta el peso de verdad: 11 kg o menos = 1, 20 kg o más = 0.
    - Comodidad = percentil de stack/reach de su talla frente a las demás candidatas.
 5. **Papeles** (`index.ts`): la que más encaja, si estiras un poco, la más cómoda (o la más deportiva), la que te ahorra dinero y, hasta 3 como mínimo, «También encaja». Una versión por modelo; pasada la 3.ª, solo las que no se quedan a más de 10 puntos de la 1.ª.

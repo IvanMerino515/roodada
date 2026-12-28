@@ -1,5 +1,5 @@
 // Las preguntas de la guía, en orden: tipo de Roodador, eléctrica, presupuesto, uso, altura, detalles del uso
-// (ciudad: km, cuestas y dónde la guardas; eléctrica: km por salida), tu bici actual, terreno, prioridades y filtros.
+// (ciudad: km, cuestas y dónde la guardas; eléctrica: km por salida), tu bici actual, terreno, prioridades, qué pesa más y filtros.
 // Avanzado y experto ven además los usos detallados, la entrepierna (opcional), su bici actual (y el experto, su
 // stack y reach), el terreno, las prioridades y los imprescindibles y descartes. Única fuente para el formulario,
 // la URL de resultados (?uso=…&electrica=…) y el algoritmo.
@@ -74,7 +74,6 @@ export const PRIORITIES = {
   comodidad: { label: "Comodidad", hint: "Postura más erguida" },
   ligereza: { label: "Ligereza", hint: "Menos kilos que mover" },
   componentes: { label: "Mejores componentes", hint: "Cambio y frenos de gama alta" },
-  ahorro: { label: "Gastar lo menos posible", hint: "Dejar margen en el presupuesto" },
   versatilidad: { label: "Versatilidad", hint: "Cubiertas anchas, sirve para más terrenos" },
   autonomia: { label: "Autonomía", hint: "Batería grande", onlyElectric: true },
   ciudad: { label: "Lista para ciudad", hint: "Luces, guardabarros, portabultos, caballete", onlyUses: ["ciudad", "paseo", "ciudad-paseo"] },
@@ -82,6 +81,17 @@ export const PRIORITIES = {
 export type PriorityKey = keyof typeof PRIORITIES;
 
 export const MAX_PRIORITIES = 2;
+
+/** «¿Qué pesa más para ti?» (Edgar, 28-12-2026): reparte los puntos (REPARTO en weights.ts). A todos menos infantil */
+export const MANDA = {
+  igual: { label: "Todo por igual", hint: "Equilibramos terreno, gustos y precio" },
+  terreno: { label: "Mi terreno", hint: "Que sea la mejor para donde ruedo" },
+  gustos: { label: "Lo que yo priorizo", hint: "Que cumpla lo que he marcado como importante" },
+  bolsillo: { label: "Gastar lo justo", hint: "Que sobre presupuesto, sin comprar cualquier cosa" },
+} as const;
+export type MandaKey = keyof typeof MANDA;
+/** «Lo que yo priorizo», solo a quien se le preguntan las prioridades */
+export const mandaFor = (nivel: LevelKey) => (Object.keys(MANDA) as MandaKey[]).filter((k) => k !== "gustos" || isDetailed(nivel));
 /**
  * Presupuesto solo para la bici (en el futuro, accesorios aparte: bundles). Las recomendaciones usan hasta el 100 %;
  * solo «Si estiras un poco» puede pasarse, como mucho un 10 % o 500 €, lo que sea menor. Si solo encajan una o dos, hasta
@@ -115,7 +125,7 @@ type TerrenoDef = { label: string; hint: string; info: readonly [string, string,
 const TERRENOS_CARRETERA = {
   puertos: {
     label: "Puertos y subidas",
-    hint: "Lo que más cuenta es el peso",
+    hint: "Cuentan el peso y un desarrollo fácil",
     info: [
       "Te recomendaremos bicis escaladoras: cuanto más ligeras, mejor, como la Specialized Aethos o la Bianchi Specialissima. La idea es la de la Bianchi con la que Marco Pantani ganó en el Mont Ventoux en el Tour de 2000.",
       "Te recomendaremos bicis escaladoras, ligeras para cuando la carretera se empina, como la Cervélo R5 o la Specialized Aethos. Bicis para emular a Federico Bahamontes, el Águila de Toledo, seis veces rey de la montaña del Tour.",
@@ -163,7 +173,7 @@ const TERRENOS_CARRETERA = {
 const TERRENOS_GRAVEL = {
   puertos: {
     label: "Puertos y subidas",
-    hint: "Lo que más cuenta es el peso",
+    hint: "Cuentan el peso y un desarrollo fácil",
     info: [
       "Te recomendaremos gravel ligeras, que suban bien por pistas y puertos de tierra, como la Specialized Crux o la Canyon Grail. Como las rampas de la Strade Bianche, que acaba subiendo hasta la Piazza del Campo de Siena.",
       "Te recomendaremos gravel ligeras para subir por tierra, como la Cervélo Áspero o la Orbea Terra. Para las cuestas de la Strade Bianche, donde Tadej Pogačar atacó a 81 km de meta y ganó en solitario en 2024.",
@@ -514,6 +524,7 @@ export const answersSchema = z.object({
   altura: z.coerce.number().int().min(HEIGHT.min).max(HEIGHT.max),
   nivel: z.enum(keys(LEVELS)),
   prioridades: z.array(z.enum(keys(PRIORITIES))).max(MAX_PRIORITIES),
+  manda: z.enum(keys(MANDA)).optional(),
   entrepierna: z.coerce.number().int().min(INSEAM.min).max(INSEAM.max).optional(),
   // Fase 2 (avanzado y experto)
   bici: z.string().regex(/^[a-z0-9-]{1,120}$/).optional(),
@@ -545,15 +556,17 @@ export type Answers = Omit<Parsed, "imprescindibles" | "grupo" | "descartar"> &
 /** Lee las respuestas de la URL. Devuelve null si falta o sobra algo (se vuelve a la guía). */
 export function parseAnswers(params: Record<string, string | string[] | undefined>): Answers | null {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const prioridades = one(params.prioridades);
   const list = (v: string | string[] | undefined) => (one(v) ? one(v)!.split(",").filter(Boolean) : []);
+  // Enlaces de antes del 28-12-2026: «Gastar lo menos posible» era una prioridad
+  const elegidas = list(params.prioridades);
   const parsed = answersSchema.safeParse({
     uso: one(params.uso),
     electrica: one(params.electrica),
     presupuesto: one(params.presupuesto),
     altura: one(params.altura),
     nivel: one(params.nivel),
-    prioridades: prioridades ? prioridades.split(",").filter(Boolean) : [],
+    prioridades: elegidas.filter((p) => p !== "ahorro"),
+    manda: one(params.manda) || (elegidas.includes("ahorro") ? "bolsillo" : undefined),
     entrepierna: one(params.entrepierna) || undefined,
     bici: one(params.bici) || undefined,
     stack: one(params.stack) || undefined,
@@ -590,7 +603,7 @@ export function answersToSearch(a: Answers): string {
   });
   if (a.prioridades.length) p.set("prioridades", a.prioridades.join(","));
   if (a.entrepierna) p.set("entrepierna", String(a.entrepierna));
-  for (const k of ["bici", "stack", "reach", "terreno", "terreno2", "mibici", "mipeso", "migrupo", "mielec", "km", "cuestas", "guardar", "salida", "platos"] as const) if (a[k]) p.set(k, String(a[k]));
+  for (const k of ["manda", "bici", "stack", "reach", "terreno", "terreno2", "mibici", "mipeso", "migrupo", "mielec", "km", "cuestas", "guardar", "salida", "platos"] as const) if (a[k]) p.set(k, String(a[k]));
   for (const k of ["imprescindibles", "grupo", "descartar"] as const) if (a[k]?.length) p.set(k, a[k]!.join(","));
   return p.toString();
 }

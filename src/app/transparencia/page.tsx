@@ -33,11 +33,12 @@ export default function TransparencyPage() {
           cumplen; si ninguna lo cumple en tu presupuesto, te lo decimos y te enseñamos desde cuánto hay.
         </li>
         <li>
-          Puntuamos las que quedan: la talla (25 %), la nota calidad-precio (20 %) y lo que más te importa (55 %:
-          comodidad, ligereza, componentes, autonomía…, según tu tipo de ciclista, lo que elijas y lo que respondes sobre
-          tu terreno, tus trayectos o tu bici actual). Si la marca no publica el peso, usamos el estimado y lo indicamos.
-          Si no has pedido gastar poco, cuenta también que aproveche tu presupuesto. Si se pasa de tu presupuesto, baja
-          un 15 %. Puedes elegir dos usos o dos terrenos que vayan juntos: entran las bicis de los dos usos y suma lo que pide cada
+          Puntuamos las que quedan sobre 100: 70 puntos por lo que nos dices y 30 por la nota calidad-precio. De esos 70,
+          lo normal es 30 por tu terreno y tu uso, 30 por lo que priorizas (o lo habitual en tu tipo de ciclista) y 10 por
+          aprovechar tu presupuesto; si nos dices qué pesa más para ti, lo repartimos a su favor. La talla no da puntos:
+          si no hay tu talla, la bici no sale, y si es estimada o estás entre dos, te avisamos. Si la marca no publica el
+          peso, usamos el estimado y lo indicamos; cualquier otro dato que falte cuenta como término medio. Si se pasa de
+          tu presupuesto, baja un 15 %. Puedes elegir dos usos o dos terrenos que vayan juntos: entran las bicis de los dos usos y suma lo que pide cada
           terreno.
         </li>
         <li>
@@ -53,9 +54,13 @@ export default function TransparencyPage() {
 
       <h2>Cómo se calcula la nota calidad-precio</h2>
       <p>
-        Es una nota de 0 a 10 que compara cada bici con las de su mismo tipo: componentes (30 %), precio (25 %), material
-        del cuadro (20 %) y peso (15 %). Si falta un dato, cuenta como término medio y lo indicamos en la ficha. En bicis
-        infantiles no la mostramos.
+        Es una nota de 0 a 10 que compara lo que trae cada bici con lo que suelen traer las de su mismo tipo por ese precio.
+        Un 6 es lo normal; más, que trae más de lo habitual. En carretera y gravel miramos el grupo (35 %), el cuadro (20 %),
+        las ruedas (20 %), el peso (15 %), los frenos (5 %) y el potenciómetro (5 %). En montaña, la suspensión (30 %), el
+        grupo (25 %), el cuadro (15 %), las ruedas (10 %), el peso (10 %), los frenos (5 %) y la tija telescópica (5 %). En
+        ciudad, el grupo (30 %), que traiga luces, guardabarros y portabultos (25 %), el cuadro (15 %), el peso (15 %) y los
+        frenos (15 %). En las eléctricas, el motor y la batería son el 40 % y lo demás se reparte el resto. Si falta un dato,
+        cuenta como término medio. En la ficha te decimos qué suma y qué resta. En bicis infantiles no la mostramos.
       </p>
 
       <h2>Cómo ordena el comparador y las páginas de tipos y marcas</h2>

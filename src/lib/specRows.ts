@@ -1,4 +1,5 @@
 // Filas de especificaciones: una sola definición para la ficha y la comparativa.
+import { tieneNota } from "./recommender/calidad";
 import { autonomiaTexto } from "./catalog/autonomia";
 import type { Bike } from "./catalog/types";
 import { CATEGORY_LABEL, DISCIPLINE_LABEL, kg, label, priceLabel } from "./format";
@@ -50,7 +51,7 @@ function shiftingText(b: Bike): string | null {
 
 export const SPEC_ROWS: SpecRow[] = [
   { group: "General", label: "Precio", value: (b) => priceLabel(b), better: "lower", numeric: (b) => (b.priceState === "ok" || b.priceState === "desde" || b.priceState === "estimado" || b.priceState === "convertido" ? b.priceCents : null) },
-  { group: "General", label: "Calidad-precio", value: (b) => (b.category === "bici-infantil" ? null : `${b.quality.total.toLocaleString("es-ES", { useGrouping: "always" })}/10`), better: "higher", numeric: (b) => (b.category === "bici-infantil" ? null : b.quality.total) },
+  { group: "General", label: "Calidad-precio", value: (b) => (!tieneNota(b) ? null : `${b.quality.total.toLocaleString("es-ES", { useGrouping: "always" })}/10`), better: "higher", numeric: (b) => (!tieneNota(b) ? null : b.quality.total) },
   { group: "General", label: "Tipo", value: (b) => `${CATEGORY_LABEL[b.category]} · ${DISCIPLINE_LABEL[b.specs.discipline]}` },
   { group: "General", label: "Eléctrica", value: (b) => yes(b.electric) },
   { group: "General", label: "Cuadro", value: (b) => label(b.frameMaterial) },

@@ -134,11 +134,11 @@ describe("datos ausentes", () => {
 
 describe("tipo de Roodador", () => {
   const base: Answers = { uso: "gravel", electrica: "no", presupuesto: 2500, altura: 175, nivel: "novato", prioridades: [] };
-  it("el novato prima la comodidad; el experto, componentes y postura deportiva", async () => {
+  it("el novato prima la comodidad; el experto, postura deportiva y potenciómetro, sin repetir los componentes del avanzado", async () => {
     const { effectivePriorities } = await import("../score");
     expect([...effectivePriorities(base).keys()]).toContain("comodidad");
     const expert = effectivePriorities({ ...base, nivel: "experto" });
-    expect(expert.has("componentes")).toBe(true);
+    expect(expert.has("componentes")).toBe(false);
     expect(expert.has("rendimiento")).toBe(true);
     expect(expert.has("potencia")).toBe(true);
     // El avanzado no lleva las implícitas del experto
@@ -404,10 +404,36 @@ describe("requisitos del terreno (auditoría 30-11-2026)", () => {
     expect(p.has("rendimiento")).toBe(true);
   });
 
-  it("el presupuesto cuenta si no ha pedido gastar poco", async () => {
+  it("el presupuesto cuenta aprovecharlo; si pide gastar lo justo, al revés", async () => {
     const { effectivePriorities } = await import("../score");
     const b: Answers = { uso: "carretera", electrica: "no", presupuesto: 3000, altura: 178, nivel: "avanzado", prioridades: [] };
     expect(effectivePriorities(b).has("presupuesto")).toBe(true);
-    expect(effectivePriorities({ ...b, prioridades: ["ahorro"] }).has("presupuesto")).toBe(false);
+    const justo = effectivePriorities({ ...b, manda: "bolsillo" });
+    expect(justo.has("presupuesto")).toBe(false);
+    expect(justo.get("ahorro")).toBe(20);
+  });
+
+  it("los 70 puntos se reparten según lo que más le pesa", async () => {
+    const { effectivePriorities } = await import("../score");
+    const { MANDA } = await import("../questions");
+    const b: Answers = { uso: "carretera", electrica: "no", presupuesto: 4000, altura: 178, nivel: "avanzado", prioridades: ["componentes"], terreno: "puertos" };
+    for (const manda of Object.keys(MANDA) as (keyof typeof MANDA)[])
+      expect([...effectivePriorities({ ...b, manda }).values()].reduce((x, y) => x + y, 0)).toBeCloseTo(70);
+    expect(Object.fromEntries(effectivePriorities(b))).toEqual({ ligereza: 15, desarrollo: 15, componentes: 30, presupuesto: 10 });
+    expect(effectivePriorities({ ...b, manda: "terreno" }).get("desarrollo")).toBe(22.5);
+  });
+
+  it("desarrollo: 34 con 34 es 1 a 1; sin piñones publicados, sin dato", async () => {
+    const { desarrolloMinimo } = await import("../score");
+    expect(desarrolloMinimo({ chainrings: "50/34", cassetteRange: "11-34" })).toBe(1);
+    expect(desarrolloMinimo({ chainrings: "52/36", cassetteRange: "11-34" })).toBeCloseTo(1.06, 2);
+    expect(desarrolloMinimo({ chainrings: "50/34", cassetteRange: null })).toBeNull();
+  });
+
+  it("la talla no da puntos: solo decide si sale", () => {
+    const a: Answers = { uso: "carretera", electrica: "no", presupuesto: 4000, altura: 178, nivel: "avanzado", prioridades: ["componentes"] };
+    const r = recommend(bikes, a, 9999).results.find((x) => x.sizeFit.fit === "oficial")!;
+    const estimada = { ...r.bike, sizes: r.bike.sizes.map((z) => ({ ...z, heightSource: "estimado" as const })) };
+    expect(recommend([estimada], a).results[0].score).toBe(recommend([r.bike], a).results[0].score);
   });
 });

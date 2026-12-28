@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition
 
 import {
   answersToSearch, availablePriorities, BUDGET, CUESTAS, ELECTRIC, grupoFor, GRUPOS, gruposFor, GUARDAR, HEIGHT, IMPRESCINDIBLES, INSEAM, isDetailed, KM_DIA,
-  LEVELS, MAX_PRIORITIES, MI_PESO, platoFor, PLATOS, platosFor, PRIORITIES, REACH, SALIDA_KM, STACK, superior, TERRENOS, terrenoApplies, terrenosCompatibles, terrenosDe, terrenosFor, terrenoTitle,
+  LEVELS, MANDA, mandaFor, MAX_PRIORITIES, MI_PESO, platoFor, PLATOS, platosFor, PRIORITIES, REACH, SALIDA_KM, STACK, superior, TERRENOS, terrenoApplies, terrenosCompatibles, terrenosDe, terrenosFor, terrenoTitle,
   pulsarTerreno, pulsarUso, USES, usesFor, usoCiudad, usoLabel, usoMarcado,
   type Answers, type CuestasKey, type ElectricKey, type GrupoKey, type GuardarKey, type ImprescindibleKey, type KmDiaKey, type LevelKey,
   type PlatosKey, type PriorityKey, type TerrenoKey, type UseKey,
@@ -26,8 +26,8 @@ type Counts = {
 
 // Orden pedido: primero quién eres, luego eléctrica y presupuesto, y después para qué y tu talla.
 // Después, para todos menos infantil, el terreno o tipo de uso (con km, cuestas y dónde la guarda en ciudad y paseo, y
-// los km por salida si es eléctrica) y, para avanzado y experto, su bici actual, prioridades e imprescindibles.
-const STEPS = ["nivel", "electrica", "presupuesto", "uso", "altura", "terreno", "tubici", "prioridades", "filtros"] as const;
+// los km por salida si es eléctrica) y qué pesa más; avanzado y experto, además, su bici actual, prioridades e imprescindibles.
+const STEPS = ["nivel", "electrica", "presupuesto", "uso", "altura", "terreno", "tubici", "prioridades", "manda", "filtros"] as const;
 type Step = (typeof STEPS)[number];
 
 const eur = (n: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
@@ -149,7 +149,8 @@ export function Guide() {
   const askSalida = a.electrica === "si" && !infantil;
   const skipped = (st: Step) =>
     ((st === "tubici" || st === "prioridades" || st === "filtros") && (!detailed || infantil)) ||
-    (st === "terreno" && !terrenoApplies(a.uso));
+    (st === "terreno" && !terrenoApplies(a.uso)) ||
+    (st === "manda" && infantil);
   /** La siguiente pregunta que toca, o null si esta es la última */
   const nextOf = (st: Step): Step | null => STEPS.slice(STEPS.indexOf(st) + 1).find((x) => !skipped(x)) ?? null;
   // Atrás = la entrada anterior del historial, que es siempre la pregunta anterior que viste
@@ -175,6 +176,7 @@ export function Guide() {
       Object.assign(final, { bici: undefined, stack: undefined, reach: undefined, mibici: undefined, mipeso: undefined, migrupo: undefined, mielec: undefined });
     if (!expert && !final.mibici) Object.assign(final, { stack: undefined, reach: undefined });
     [final.terreno, final.terreno2] = terrenosDe(final);
+    if (skipped("manda") || (final.manda && !mandaFor(final.nivel ?? "novato").includes(final.manda))) final.manda = undefined;
     final.grupo = grupoFor(final);
     final.platos = platoFor(final);
     if (skipped("filtros")) Object.assign(final, { imprescindibles: [], grupo: [], platos: undefined, descartar: [] });
@@ -186,6 +188,7 @@ export function Guide() {
       presupuesto: presupuestoTramo(final.presupuesto),
       altura: alturaTramo(final.altura),
       prioridades: final.prioridades ?? [],
+      manda: final.manda ?? null,
     });
     startNavProgress();
     startFinding(() => router.push(`/guia/resultados?${answersToSearch(final as Answers)}`));
@@ -224,6 +227,7 @@ export function Guide() {
       if (a.descartar?.length) bits.push(`${a.descartar.length} marcas fuera`);
       return bits.length ? bits.join(", ") : null;
     }
+    if (st === "manda") return a.manda ? MANDA[a.manda].label : null;
     return a.prioridades?.length ? a.prioridades.map((k) => PRIORITIES[k].label).join(", ") : null;
   };
 
@@ -384,6 +388,24 @@ export function Guide() {
                   />
                 );
               })}
+            </Options>
+          </Question>
+        )}
+
+        {step === "manda" && (
+          <Question title="¿Qué pesa más para ti?">
+            <p className="text-small">Con esto ordenamos las bicis que encajan. Si no lo tienes claro, sigue: contará todo por igual.</p>
+            <Options>
+              {mandaFor(a.nivel ?? "novato").map((k, i) => (
+                <Option
+                  key={k}
+                  n={i + 1}
+                  selected={a.manda === k}
+                  title={MANDA[k].label}
+                  hint={MANDA[k].hint}
+                  onClick={() => setA((p) => ({ ...p, manda: p.manda === k ? undefined : k }))}
+                />
+              ))}
             </Options>
           </Question>
         )}
@@ -599,7 +621,7 @@ export function Guide() {
                 Siguiente <span aria-hidden="true">→</span>
               </button>
             )}
-            {(["altura", "tubici", "terreno", "prioridades", "filtros"] as Step[]).includes(step) &&
+            {(["altura", "tubici", "terreno", "prioridades", "manda", "filtros"] as Step[]).includes(step) &&
               (nextOf(step) === null ? (
                 <FinishButton pending={finding} disabled={step === "altura" && !a.altura} onClick={() => finish(a)} />
               ) : (
@@ -612,7 +634,7 @@ export function Guide() {
                     go(nextOf(step)!);
                   }}
                 >
-                  {(step === "terreno" && !a.terreno && !a.km && !a.cuestas && !a.guardar && !a.salida) || (step === "tubici" && !a.bici && !a.mibici && !(a.stack && a.reach)) ? "Saltar" : "Siguiente"}{" "}
+                  {(step === "terreno" && !a.terreno && !a.km && !a.cuestas && !a.guardar && !a.salida) || (step === "manda" && !a.manda) || (step === "tubici" && !a.bici && !a.mibici && !(a.stack && a.reach)) ? "Saltar" : "Siguiente"}{" "}
                   <span aria-hidden="true">→</span>
                 </button>
               ))}
@@ -627,7 +649,7 @@ export function Guide() {
 
 const STEP_TITLES: Record<Step, string> = {
   nivel: "Roodador", electrica: "Eléctrica", presupuesto: "Presupuesto", uso: "Uso", altura: "Altura", terreno: "Terreno",
-  tubici: "Tu bici", prioridades: "Prioridades", filtros: "Imprescindibles",
+  tubici: "Tu bici", prioridades: "Prioridades", manda: "Qué pesa más", filtros: "Imprescindibles",
 };
 
 /** Añade o quita un valor de una lista */

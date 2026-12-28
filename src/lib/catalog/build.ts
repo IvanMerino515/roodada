@@ -1,8 +1,10 @@
 // Convierte las filas de Supabase en el catálogo de la web y calcula lo que depende de la
 // cohorte (percentiles y nota calidad-precio). Función pura: se prueba sin base de datos.
+import { calcularCurvas, notaCalidad, type BiciNota, type Curvas } from "../recommender/calidad";
 import { percentile, sortedValues } from "../recommender/percentile";
 import { qualityScore, type QualityFormula } from "../recommender/quality";
 import { groupsetTier } from "../recommender/tiers";
+import { SIN_PIEZAS, type Piezas } from "./piezas";
 import type { Bike, Category, Size, Specs } from "./types";
 import { SIN_FOTO } from "../imagen";
 
@@ -26,6 +28,8 @@ export type ListingRow = {
   specs: Record<string, unknown> | null;
   /** Moneda original si el precio en € es una conversión (offers.original_currency; ver load.ts convertedCurrencies) */
   converted_currency?: string | null;
+  /** Material de las ruedas y gama de la suspensión (piezas.ts); sin leer = sin dato */
+  piezas?: Piezas;
 };
 
 /** Peso estimado de `variants` (scripts/catalogo/modelo_peso.py en la base de datos) */
@@ -66,7 +70,7 @@ function mapShifting(s: Record<string, unknown>): Pick<Specs, "shifting" | "shif
  * el motor, ocupan más de 1 KB por bici). Si mapSpecs lee un campo nuevo, añádelo aquí.
  */
 export const SPEC_KEYS = [
-  "discipline", "groupset", "groupset_brand", "shifting", "shifting_type", "speeds", "drivetrain", "chainrings", "brakes",
+  "discipline", "groupset", "groupset_brand", "shifting", "shifting_type", "speeds", "drivetrain", "chainrings", "cassette_range", "brakes",
   "suspension", "suspension_front_mm", "suspension_rear_mm", "wheel_size", "tyre_width_mm", "max_tyre_width_mm",
   "tubeless_ready", "dropper_post", "battery_wh", "range_km", "range_text", "power_meter", "lights", "fenders", "rack", "kickstand", "price_from",
 ] as const;
@@ -100,6 +104,7 @@ export function mapSpecs(raw: Record<string, unknown> | null): Specs {
     speeds: num(s.speeds),
     drivetrain: str(s.drivetrain),
     chainrings: str(s.chainrings),
+    cassetteRange: str(s.cassette_range),
     brakes: str(s.brakes),
     suspension: str(s.suspension) as Specs["suspension"],
     travelFrontMm: num(s.suspension_front_mm),
@@ -145,17 +150,14 @@ export function compareSizes(a: Size, b: Size) {
 
 export const cohortKey = (b: Pick<Bike, "category" | "electric">) => `${b.category}|${b.electric ? "e" : "m"}`;
 
-/** Lo mínimo de cada bici para las distribuciones por cohorte (categoría + eléctrica) */
-export type CohortRow = Pick<Bike, "category" | "electric" | "priceCents" | "weightG"> & {
-  tyreWidthMm: number | null;
-  batteryWh: number | null;
-};
-/** Valores ordenados por cohorte: con ellos se sacan los percentiles y la nota calidad-precio */
+/** Valores ordenados por cohorte (categoría + eléctrica): con ellos se sacan los percentiles */
 export type Distributions = Record<string, { price: number[]; weight: number[]; tyre: number[]; battery: number[] }>;
+/** Lo que hace falta de todo el catálogo para calcular una bici suelta */
+export type CatalogStats = { dist: Distributions; curvas: Curvas };
 
-export function cohortDistributions(rows: CohortRow[]): Distributions {
-  const cohorts = new Map<string, CohortRow[]>();
-  for (const b of rows) {
+function cohortDistributions(bikes: BaseBike[]): Distributions {
+  const cohorts = new Map<string, BaseBike[]>();
+  for (const b of bikes) {
     const k = cohortKey(b);
     const list = cohorts.get(k);
     if (list) list.push(b);
@@ -166,24 +168,11 @@ export function cohortDistributions(rows: CohortRow[]): Distributions {
     dist[k] = {
       price: sortedValues(list.map((b) => b.priceCents)),
       weight: sortedValues(list.map((b) => b.weightG)),
-      tyre: sortedValues(list.map((b) => b.tyreWidthMm)),
-      battery: sortedValues(list.map((b) => b.batteryWh)),
+      tyre: sortedValues(list.map((b) => b.specs.tyreWidthMm)),
+      battery: sortedValues(list.map((b) => b.specs.batteryWh)),
     };
   }
   return dist;
-}
-
-/** Una fila del listado (con o sin specs) reducida a lo que piden las distribuciones */
-export function cohortRow(r: ListingRow): CohortRow {
-  const specs = mapSpecs(r.specs);
-  return {
-    category: r.category_slug as Category,
-    electric: r.is_electric,
-    priceCents: r.best_final_price_cents ?? 0,
-    weightG: r.weight_g,
-    tyreWidthMm: specs.tyreWidthMm,
-    batteryWh: specs.batteryWh,
-  };
 }
 
 type BaseBike = Omit<Bike, "pct" | "quality">;
@@ -229,15 +218,20 @@ function baseBike(r: ListingRow, sizes: Size[], estimate: Bike["weightEstimate"]
   };
 }
 
-function finishBike(b: BaseBike, dist: Distributions, formula: QualityFormula): Bike {
+function percentiles(b: BaseBike, dist: Distributions): Bike["pct"] {
   const d = dist[cohortKey(b)] ?? { price: [], weight: [], tyre: [], battery: [] };
-  const pct = {
+  return {
     price: percentile(d.price, b.priceCents) ?? 0.5,
     weight: percentile(d.weight, b.weightG),
-    weightAny: b.weightG !== null ? percentile(d.weight, b.weightG) : percentile(d.weight, b.weightEstimate?.grams ?? null),
+    weightAny: percentile(d.weight, b.weightG ?? b.weightEstimate?.grams ?? null),
     tyre: percentile(d.tyre, b.specs.tyreWidthMm),
     battery: percentile(d.battery, b.specs.batteryWh),
   };
+}
+
+function finishBike(b: BaseBike, piezas: Piezas, { dist, curvas }: CatalogStats, formula: QualityFormula): Bike {
+  const pct = percentiles(b, dist);
+  if (b.category !== "bici-infantil") return { ...b, pct, quality: notaCalidad({ ...b, pct }, piezas, curvas) };
   const quality = qualityScore(
     {
       tier: b.tier,
@@ -263,6 +257,18 @@ function estimateMap(estimateRows: WeightEstimateRow[]) {
   return estimates;
 }
 
+function statsOf(bases: BaseBike[], rows: ListingRow[]): CatalogStats {
+  const dist = cohortDistributions(bases);
+  const bicis = bases.map((b, i) => ({ bici: { ...b, pct: percentiles(b, dist) } satisfies BiciNota, piezas: rows[i].piezas ?? SIN_PIEZAS }));
+  return { dist, curvas: calcularCurvas(bicis) };
+}
+
+/** Percentiles y curvas de precio de todo el catálogo, para calcular después bicis sueltas (buildBike) */
+export function catalogStats(rows: ListingRow[], estimateRows: WeightEstimateRow[] = []): CatalogStats {
+  const estimates = estimateMap(estimateRows);
+  return statsOf(rows.map((r) => baseBike(r, [], estimates.get(r.variant_id))), rows);
+}
+
 export function buildCatalog(
   rows: ListingRow[],
   sizeRows: SizeRow[],
@@ -276,20 +282,21 @@ export function buildCatalog(
     list.push(mapSize(r));
     sizesByBike.set(r.variant_id, list);
   }
-  const dist = cohortDistributions(rows.map(cohortRow));
-  return rows.map((r) => finishBike(baseBike(r, sizesByBike.get(r.variant_id) ?? [], estimates.get(r.variant_id)), dist, formula));
+  const bases = rows.map((r) => baseBike(r, sizesByBike.get(r.variant_id) ?? [], estimates.get(r.variant_id)));
+  const stats = statsOf(bases, rows);
+  return bases.map((b, i) => finishBike(b, rows[i].piezas ?? SIN_PIEZAS, stats, formula));
 }
 
 /**
- * Una sola bici, calculada igual que dentro del catálogo entero: las distribuciones de su cohorte
- * vienen ya hechas (getCohortStats), así la ficha no necesita descargar las 4.200 bicis.
+ * Una sola bici, calculada igual que dentro del catálogo entero: lo que depende de las demás viene ya hecho
+ * (getCatalogStats), así la ficha no necesita descargar las 4.200 bicis.
  */
 export function buildBike(
   row: ListingRow,
   sizeRows: SizeRow[],
   formula: QualityFormula,
-  dist: Distributions,
+  stats: CatalogStats,
   estimateRows: WeightEstimateRow[] = [],
 ): Bike {
-  return finishBike(baseBike(row, sizeRows.map(mapSize), estimateMap(estimateRows).get(row.variant_id)), dist, formula);
+  return finishBike(baseBike(row, sizeRows.map(mapSize), estimateMap(estimateRows).get(row.variant_id)), row.piezas ?? SIN_PIEZAS, stats, formula);
 }

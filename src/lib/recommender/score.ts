@@ -2,11 +2,12 @@
 import { TERRENOS, terrenosDe, usoCiudad, type Answers, type PriorityKey, type TerrenoKey } from "./questions";
 import { componentsScore } from "./quality";
 import { percentile, sortedValues } from "./percentile";
+import type { Specs } from "../catalog/types";
 import type { Candidate } from "./filters";
 import { travelOf, weightOf } from "./requisitos";
 import { standoverClearance, uprightRatio } from "./sizing";
 import {
-  LEVEL_PRIORITIES, NEUTRAL, OVER_BUDGET_FACTOR, PRIORITY_WEIGHT, SIZE_FIT_SCORE, WEIGHTS,
+  LEVEL_PRIORITIES, NEUTRAL, OVER_BUDGET_FACTOR, REPARTO, WEIGHTS,
 } from "./weights";
 
 /**
@@ -20,11 +21,13 @@ import {
  * - recorrido y telescopica: montaña (suspensión que pide su terreno y tija telescópica para bajar)
  * - cargo y alforjas: ciudad con carga o niños (bici de carga) y viajes con alforjas (portabultos)
  * - cargable: peso de verdad (no comparado con las de su tipo) cuando hay que subirla en brazos: tren, escaleras
- * - presupuesto: que aproveche lo que piensa gastar (si no ha pedido gastar poco): el presupuesto dice qué gama busca
+ * - presupuesto: que aproveche lo que piensa gastar (si no ha pedido gastar lo justo): el presupuesto dice qué gama busca
+ * - ahorro: si lo que más le pesa es gastar lo justo, al revés: que sobre presupuesto
+ * - desarrollo: en puertos, que el plato pequeño con el piñón más grande sea fácil de mover
  */
 export type ScoreKey =
   | PriorityKey | "rendimiento" | "potencia" | "aero" | "geometria" | "alcance" | "par" | "plegable"
-  | "recorrido" | "telescopica" | "cargo" | "alforjas" | "cargable" | "presupuesto";
+  | "recorrido" | "telescopica" | "cargo" | "alforjas" | "cargable" | "presupuesto" | "ahorro" | "desarrollo";
 
 export { travelOf };
 
@@ -61,31 +64,43 @@ export type Scored = Candidate & {
   clearanceMm: number | null;
 };
 
+/** Plato pequeño ÷ piñón más grande: 1 = 34 con 34 (fácil); 1,4 = duro para puertos. null si falta algún dato */
+export function desarrolloMinimo(s: Pick<Specs, "chainrings" | "cassetteRange">): number | null {
+  const platos = (s.chainrings ?? "").match(/\d+/g)?.map(Number);
+  const pinones = (s.cassetteRange ?? "").match(/\d+/g)?.map(Number);
+  if (!platos || !pinones || pinones.length < 2) return null;
+  const d = Math.min(...platos) / Math.max(...pinones);
+  return d > 0.4 && d < 2 ? d : null; // fuera de ahí, el dato está mal
+}
+
+/**
+ * Lo que cuenta para esta persona y cuánto, sobre 70 puntos: lo que sale de su terreno y su uso, lo que elige (o lo de su
+ * nivel) y el presupuesto. El reparto depende de «¿Qué pesa más para ti?» (REPARTO).
+ */
 export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
   const level = LEVEL_PRIORITIES[a.nivel];
-  const chosen: ScoreKey[] = a.prioridades.length ? a.prioridades : level.base;
-  const out = new Map<ScoreKey, number>(chosen.map((k) => [k, PRIORITY_WEIGHT.elegida]));
-  const add = (k: ScoreKey, w: number = PRIORITY_WEIGHT.implicita) => {
+  const gustos = new Set<ScoreKey>(a.prioridades.length ? a.prioridades : level.base);
+  const add = (k: ScoreKey) => {
     // quien pide comodidad no quiere postura de competición: se respeta lo que ha elegido
-    if (k === "rendimiento" && out.has("comodidad")) return;
-    if (!out.has(k)) out.set(k, w);
+    if (k !== "rendimiento" || !gustos.has("comodidad")) gustos.add(k);
   };
   for (const k of level.implicitas) add(k);
-  // El presupuesto dice qué gama busca: si no ha pedido gastar poco, cuenta aprovecharlo (en infantil, no)
-  if (!out.has("ahorro") && a.uso !== "infantil") add("presupuesto");
-  // Lo que sale de una respuesta concreta (terreno, cuestas, dónde la guarda…) pesa como lo elegido
-  const said = (k: ScoreKey) => {
-    if (k === "rendimiento" && out.has("comodidad")) return;
-    out.set(k, Math.max(out.get(k) ?? 0, PRIORITY_WEIGHT.elegida));
+  // Lo que sale de una respuesta concreta: terreno, cuestas, dónde la guarda…
+  const dicho = new Map<ScoreKey, number>();
+  const said = (k: ScoreKey, w = 1) => {
+    if (k !== "rendimiento" || !gustos.has("comodidad")) dicho.set(k, w);
   };
 
   // Terreno: solo cuentan los de su uso; con dos, suma lo que pide cada uno
   for (const terreno of terrenosDe(a)) {
     // Quien dice que va en grupeta o compite quiere postura deportiva: la comodidad que le da su nivel (novato y
     // curioso) no la bloquea; si la ha elegido él, se respeta
-    if ((terreno === "grupeta" || terreno === "competicion") && !a.prioridades.includes("comodidad")) out.delete("comodidad");
+    if ((terreno === "grupeta" || terreno === "competicion") && !a.prioridades.includes("comodidad")) gustos.delete("comodidad");
     // Carretera y gravel
-    if (terreno === "puertos") said("ligereza");
+    if (terreno === "puertos") {
+      said("ligereza");
+      said("desarrollo");
+    }
     if (terreno === "llano") said("aero");
     if (terreno === "grupeta") {
       said("rendimiento");
@@ -93,7 +108,7 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
     }
     if (terreno === "polivalente") {
       // Equilibrada: comodidad para muchas horas y cubiertas anchas; nada de postura de competición
-      out.delete("rendimiento");
+      gustos.delete("rendimiento");
       said("comodidad");
       said("versatilidad");
     }
@@ -106,17 +121,17 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
     // Montaña
     if (terreno === "xc") {
       said("ligereza");
-      out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+      said("recorrido", 2);
     }
     if (terreno === "trail") {
-      out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+      said("recorrido", 2);
       add("telescopica");
     }
     if (terreno === "enduro") {
-      out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+      said("recorrido", 2);
       said("telescopica");
     }
-    if (terreno === "descenso") out.set("recorrido", 2 * PRIORITY_WEIGHT.elegida);
+    if (terreno === "descenso") said("recorrido", 2);
     // Ciudad
     if (terreno === "cortos") said("comodidad");
     if (terreno === "diario") said("ciudad");
@@ -144,9 +159,19 @@ export function effectivePriorities(a: Answers): Map<ScoreKey, number> {
   }
   if (ciudad && a.km === "largo") said(a.electrica === "no" ? "comodidad" : "autonomia");
 
-  // Lo que nos ha dado con un dato concreto cuenta como elegido
-  if (a.salida && a.electrica !== "no" && a.uso !== "infantil") out.set("alcance", PRIORITY_WEIGHT.elegida);
-  if (a.bici || (a.stack && a.reach)) out.set("geometria", PRIORITY_WEIGHT.elegida);
+  // Lo que nos ha dado con un dato concreto
+  if (a.salida && a.electrica !== "no" && a.uso !== "infantil") said("alcance");
+  if (a.bici || (a.stack && a.reach)) said("geometria");
+
+  const puntos = REPARTO[a.manda ?? "igual"];
+  const out = new Map<ScoreKey, number>();
+  const bloque = (m: [ScoreKey, number][], total: number) => {
+    const suma = m.reduce((t, [, w]) => t + w, 0);
+    for (const [k, w] of m) out.set(k, (out.get(k) ?? 0) + (total * w) / suma);
+  };
+  bloque([...dicho], puntos.terreno);
+  bloque([...gustos].map((k) => [k, 1]), puntos.gustos);
+  if (a.uso !== "infantil") bloque([[a.manda === "bolsillo" ? "ahorro" : "presupuesto", 1]], puntos.presupuesto);
   return out;
 }
 
@@ -181,13 +206,8 @@ export function scoreCandidates(candidates: Candidate[], a: Answers, ref: Refere
     const prioridades = total ? sum / total : NEUTRAL;
     const coverage = total ? withData / total : 1;
 
-    // Si no pasa por encima del tubo, la talla vale la mitad
     const clearanceMm = standoverClearance(c.sizeFit.size, a.entrepierna);
-    const sizeScore = SIZE_FIT_SCORE[c.sizeFit.fit] * (clearanceMm !== null && clearanceMm < 0 ? 0.5 : 1);
-    const raw =
-      WEIGHTS.talla * sizeScore +
-      WEIGHTS.valor * (bike.quality.total / 10) +
-      WEIGHTS.prioridades * prioridades;
+    const raw = WEIGHTS.valor * (bike.quality.total / 10) + WEIGHTS.prioridades * prioridades;
     const score = Math.round(100 * raw * (c.overBudget ? OVER_BUDGET_FACTOR : 1));
 
     const confidence =
@@ -225,7 +245,12 @@ function partScore(
     case "componentes":
       return componentsScore(bike.tier, s.shifting, s.brakes);
     case "ahorro":
-      return Math.max(0, Math.min(1, 1 - bike.priceCents / (a.presupuesto * 100)));
+      // Con el 60 % del presupuesto o menos = 1; si lo gasta entero = 0. Sin premiar más lo más barato
+      return Math.max(0, Math.min(1, (1 - bike.priceCents / (a.presupuesto * 100)) / 0.4));
+    case "desarrollo": {
+      const d = desarrolloMinimo(s);
+      return d === null ? null : Math.max(0, Math.min(1, (1.4 - d) / 0.4));
+    }
     case "versatilidad":
       return avg([bike.pct.tyre, s.tubeless ? 1 : null, percentile(maxTyres, s.maxTyreWidthMm)]);
     case "autonomia":

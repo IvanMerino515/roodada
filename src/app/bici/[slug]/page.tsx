@@ -6,12 +6,13 @@ import { Suspense } from "react";
 import { BarraPrecio, ConfiguradorProvider, FotosConfigurador, GeometriaElegida, MontajeElegido, Opciones, PrecioDePartida, Resumen } from "@/components/Configurador";
 import { Gallery } from "@/components/Gallery";
 import { GeometryTable, geometrySizeCount } from "@/components/GeometryTable";
-import { QualityBadge } from "@/components/QualityBadge";
+import { PorqueNota, QualityBadge } from "@/components/QualityBadge";
+import { tieneNota } from "@/lib/recommender/calidad";
 import { SizeFinder } from "@/components/SizeFinder";
 import { WhyForYou } from "@/components/WhyForYou";
 import { specCount, SpecRow, SpecTable } from "@/components/SpecTable";
 import { BikeCard } from "@/components/BikeCard";
-import { getAlternatives, getBike, getBikeDetail, getConfigurador, getSlugs } from "@/lib/catalog/load";
+import { getAlternatives, getExplicacionNota, getBike, getBikeDetail, getConfigurador, getSlugs } from "@/lib/catalog/load";
 import { preguntasFicha } from "@/lib/fichaPreguntas";
 import { categoryPath } from "@/lib/landings";
 import { AFFILIATE_NOTICE } from "@/lib/legal";
@@ -134,7 +135,7 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
     return d ? d.charAt(0).toLowerCase() + d.slice(1) : null;
   };
   const isBest = (key: string) => winner?.key === key;
-  const alternativas = await getAlternatives(bike);
+  const [alternativas, porque] = await Promise.all([getAlternatives(bike), getExplicacionNota(bike)]);
   const preguntas = preguntasFicha(bike, alternativas);
   // Bicis que se montan a la carta. Sin oferta o sin el cambio a euros no se puede dar el precio: ficha normal
   const leido = offer && (await getConfigurador(bike.id));
@@ -349,12 +350,10 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
                   <PriceChecked iso={offer.checkedAt} />
                 </SpecRow>
               )}
-              {bike.category !== "bici-infantil" && (
+              {tieneNota(bike) && (
                 <SpecRow label="Calidad-precio">
                   <QualityBadge bike={bike} large />
-                  <span className="block text-small mt-0.5">
-                    Frente a otras bicis de su tipo. Datos disponibles: {Math.round(bike.quality.coverage * 100)} %.
-                  </span>
+                  <PorqueNota porque={porque} />
                 </SpecRow>
               )}
               <SpecRow label="¿Es para ti?">

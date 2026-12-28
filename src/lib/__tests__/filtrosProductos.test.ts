@@ -40,6 +40,13 @@ describe("filtros de accesorios", () => {
     expect(rutaElegida("/accesorios/smartwatches", "/accesorios/luces/traseras")).toBe("/accesorios/smartwatches");
     expect(rutaElegida("/accesorios/luces", null)).toBe("/accesorios/luces");
   });
+  it("los lúmenes elegidos en Luces valen en sus tres secciones", () => {
+    // Una clave de solo cifras se colaría la primera
+    expect(Object.keys(filtrosDe(listadoDe(["luces"])!).lumenes.opciones).at(-1)).toBe("1501-");
+    for (const r of [["luces"], ["luces", "delanteras"], ["luces", "traseras"], ["luces", "con-radar"]]) {
+      expect(leerFiltros({ lumenes: "100-400" }, listadoDe(r)!, []).propios).toEqual({ lumenes: "100-400" });
+    }
+  });
   it("las opciones sin productos no salen", () => {
     expect(opcionesDe(filtrosDe(gps).pantalla, xs).map((o) => o.k)).toEqual(["compacta", "grande"]);
   });

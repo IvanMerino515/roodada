@@ -5,10 +5,12 @@ import { normalizar, type Configurador } from "../configurador";
 import { DEFAULT_FORMULA, type QualityFormula } from "../recommender/quality";
 import { selectAll, supabase } from "../supabase/server";
 import {
-  buildBike, buildCatalog, cohortDistributions, cohortRow, foldSpecs, SPEC_COLUMNS,
-  type Distributions, type ListingRow, type SizeRow, type WeightEstimateRow,
+  buildBike, buildCatalog, catalogStats, foldSpecs, SPEC_COLUMNS,
+  type CatalogStats, type ListingRow, type SizeRow, type WeightEstimateRow,
 } from "./build";
+import { leerPiezas, puntuarPiezas, ROLES_PIEZAS, type PiezaRow } from "./piezas";
 import type { Bike } from "./types";
+import { explicarNota, type Explicacion } from "../recommender/calidad";
 import { foreignPrice } from "../priceOrigin";
 
 const LISTING_COLUMNS =
@@ -126,6 +128,31 @@ function withBrandPrice(rows: Record<string, unknown>[], over: Map<number, { bes
   });
 }
 
+const PIEZA_COLUMNS = "variant_id,role,description";
+/** Añade a cada fila el material de las ruedas y la gama de la suspensión, leídos de sus piezas */
+function withPiezas(rows: ListingRow[], piezas: PiezaRow[]): ListingRow[] {
+  const textos = leerPiezas(piezas);
+  return rows.map((r) => ({ ...r, piezas: puntuarPiezas(textos.get(r.variant_id), Number(r.specs?.suspension_rear_mm ?? 0) > 0) }));
+}
+async function loadPiezas(ids: number[]): Promise<PiezaRow[]> {
+  if (!ids.length) return [];
+  const r = await retry(() => supabase().from("variant_components").select(PIEZA_COLUMNS).in("role", ROLES_PIEZAS).in("variant_id", ids).order("role"));
+  return (r.data ?? []) as PiezaRow[];
+}
+
+/** Todas las bicis con sus piezas y pesos estimados: lo que comparten el catálogo y las cifras de comparación */
+async function loadRows(): Promise<{ rows: ListingRow[]; estimates: WeightEstimateRow[] }> {
+  const [raw, estimates, over, conv, piezas] = await Promise.all([
+    selectAll<Record<string, unknown>>("variant_listing", LISTING_COLUMNS, "variant_id"),
+    // Solo las bicis con estimación (unas 1.000 de 4.700 filas)
+    selectAll<WeightEstimateRow>("variants", ESTIMATE_COLUMNS, "id", { notNull: "weight_estimated_g" }),
+    brandPriceOverrides(),
+    convertedCurrencies(),
+    selectAll<PiezaRow>("variant_components", PIEZA_COLUMNS, "variant_id,role", { in: ["role", ROLES_PIEZAS] }),
+  ]);
+  return { rows: withPiezas(withConverted(withBrandPrice(raw, over), conv).map(toListingRow), piezas), estimates };
+}
+
 /**
  * Catálogo completo (≈4.200 bicis) en caché: el recomendador y el comparador trabajan sobre él.
  * Sin tallas (`sizes: false`) pesa la mitad: el comparador no las usa. Las tallas solo hacen falta
@@ -135,16 +162,12 @@ export async function getCatalog({ sizes = true }: { sizes?: boolean } = {}): Pr
   "use cache";
   cacheLife("days");
   cacheTag("catalogo");
-  const [raw, sizeRows, formula, estimates, over, conv] = await Promise.all([
-    selectAll<Record<string, unknown>>("variant_listing", LISTING_COLUMNS, "variant_id"),
+  const [{ rows, estimates }, sizeRows, formula] = await Promise.all([
+    loadRows(),
     sizes ? selectAll<SizeRow>("variant_sizes", SIZE_COLUMNS, "id") : Promise.resolve([]),
     getFormula(),
-    // Solo las bicis con estimación (unas 1.000 de 4.700 filas)
-    selectAll<WeightEstimateRow>("variants", ESTIMATE_COLUMNS, "id", { notNull: "weight_estimated_g" }),
-    brandPriceOverrides(),
-    convertedCurrencies(),
   ]);
-  return buildCatalog(withConverted(withBrandPrice(raw, over), conv).map(toListingRow), sizeRows, formula, estimates);
+  return buildCatalog(rows, sizeRows, formula, estimates);
 }
 
 /**
@@ -179,7 +202,7 @@ export async function getPreviousPrices(): Promise<Record<number, [number, numbe
   return out;
 }
 
-/** Fórmula de la nota calidad-precio, en caché aparte para que la ficha no cargue el catálogo */
+/** Fórmula de la nota de las infantiles (las demás, calidad.ts), en caché aparte para que la ficha no cargue el catálogo */
 export async function getFormula(): Promise<QualityFormula> {
   "use cache";
   cacheLife("days");
@@ -188,42 +211,43 @@ export async function getFormula(): Promise<QualityFormula> {
 }
 
 /**
- * Distribuciones por cohorte (precio, peso, cubierta y batería de todas las bicis), lo único del
- * catálogo que necesita una ficha suelta para su nota calidad-precio. Son 6 columnas por bici en
- * vez de todo el catálogo con tallas.
+ * Lo único de todo el catálogo que necesita una ficha suelta: los valores ordenados de cada tipo (percentiles) y, por
+ * grupo de comparación, lo normal a cada precio con las partes de cada bici en corto (nota calidad-precio y su porqué).
  */
-export async function getCohortStats(): Promise<Distributions> {
+export async function getCatalogStats(): Promise<CatalogStats> {
   "use cache";
   cacheLife("days");
   cacheTag("catalogo");
-  const rows = await selectAll<Record<string, unknown>>(
-    "variant_listing",
-    "variant_id,category_slug,is_electric,best_final_price_cents,weight_g,sp_tyre_width_mm:specs->tyre_width_mm,sp_battery_wh:specs->battery_wh",
-    "variant_id",
-  );
-  return cohortDistributions(rows.map((r) => cohortRow(toListingRow(r))));
+  const { rows, estimates } = await loadRows();
+  return catalogStats(rows, estimates);
+}
+
+/** Por qué una bici tiene su nota calidad-precio, frente a las de su tipo y precio (ficha) */
+export async function getExplicacionNota(bike: Bike): Promise<Explicacion | null> {
+  return explicarNota(bike, (await getCatalogStats()).curvas);
 }
 
 /** Las bicis de estos slugs, cada una calculada igual que en el catálogo pero sin descargarlo entero */
 async function loadBikes(slugs: string[]): Promise<Bike[]> {
   const db = supabase();
-  const [listing, dist, formula] = await Promise.all([
+  const [listing, stats, formula] = await Promise.all([
     retry(() => db.from("variant_listing").select(LISTING_COLUMNS).in("slug", slugs)),
-    getCohortStats(),
+    getCatalogStats(),
     getFormula(),
   ]);
   const raw = (listing.data ?? []) as unknown as Record<string, unknown>[];
   if (!raw.length) return [];
   const [over, conv] = await Promise.all([brandPriceOverrides(raw.map((r) => r.variant_id as number)), convertedCurrencies()]);
-  const rows = withConverted(withBrandPrice(raw, over), conv).map(toListingRow);
-  const ids = rows.map((r) => r.variant_id);
-  const [sizes, estimates] = await Promise.all([
+  const ids = raw.map((r) => r.variant_id as number);
+  const [sizes, estimates, piezas] = await Promise.all([
     retry(() => db.from("variant_sizes").select(SIZE_COLUMNS).in("variant_id", ids)),
     retry(() => db.from("variants").select(ESTIMATE_COLUMNS).in("id", ids)),
+    loadPiezas(ids),
   ]);
+  const rows = withPiezas(withConverted(withBrandPrice(raw, over), conv).map(toListingRow), piezas);
   const sizeRows = (sizes.data ?? []) as unknown as SizeRow[];
   const estimateRows = (estimates.data ?? []) as WeightEstimateRow[];
-  const bikes = rows.map((r) => buildBike(r, sizeRows.filter((s) => s.variant_id === r.variant_id), formula, dist, estimateRows));
+  const bikes = rows.map((r) => buildBike(r, sizeRows.filter((s) => s.variant_id === r.variant_id), formula, stats, estimateRows));
   // En el orden pedido
   return slugs.map((s) => bikes.find((b) => b.slug === s)).filter((b): b is Bike => !!b);
 }
@@ -246,7 +270,7 @@ export async function getAlternatives(bike: Pick<Bike, "id" | "modelId" | "categ
   cacheTag("catalogo", `bici-${bike.id}`);
   if (!bike.priceCents) return [];
   const db = supabase();
-  const [listing, dist, formula] = await Promise.all([
+  const [listing, stats, formula] = await Promise.all([
     retry(() =>
       db
         .from("variant_listing")
@@ -259,13 +283,15 @@ export async function getAlternatives(bike: Pick<Bike, "id" | "modelId" | "categ
         .neq("model_id", bike.modelId)
         .limit(80),
     ),
-    getCohortStats(),
+    getCatalogStats(),
     getFormula(),
   ]);
-  const rows = withConverted((listing.data ?? []) as unknown as Record<string, unknown>[], await convertedCurrencies()).map(toListingRow);
-  const ids = rows.map((r) => r.variant_id);
+  const raw = (listing.data ?? []) as unknown as Record<string, unknown>[];
+  const ids = raw.map((r) => r.variant_id as number);
+  const [conv, piezas] = await Promise.all([convertedCurrencies(), loadPiezas(ids)]);
+  const rows = withPiezas(withConverted(raw, conv).map(toListingRow), piezas);
   const estimates = ids.length ? ((await retry(() => db.from("variants").select(ESTIMATE_COLUMNS).in("id", ids))).data ?? []) : [];
-  const built = rows.map((r) => buildBike(r, [], formula, dist, estimates as WeightEstimateRow[])).filter((b) => b.inStock);
+  const built = rows.map((r) => buildBike(r, [], formula, stats, estimates as WeightEstimateRow[])).filter((b) => b.inStock);
   // Primero las del mismo subtipo (trail con trail); si no llegan, del mismo tipo
   const same = (b: Bike) => (b.specs.discipline === bike.specs.discipline ? 0 : 1);
   const seen = new Set<number>();

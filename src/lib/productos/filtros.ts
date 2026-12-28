@@ -26,6 +26,15 @@ const esfera = (p: Producto) => {
   const m = /^([\d.,]+)\s*mm/.exec(p.talla ?? "");
   return m ? Number(m[1].replace(",", ".")) : typeof p.specs.case_size_mm === "number" ? p.specs.case_size_mm : null;
 };
+/** Los mismos tramos en Luces y en sus tres secciones, para que el filtro siga puesto al entrar en una. Cortes: los de `tramoLumenes` */
+const LUMENES: Filtro = {
+  label: "Lúmenes",
+  valor: lumenes,
+  opciones: {
+    "0-29": entre("Menos de 30", 0, 29.99), "30-99": entre("De 30 a 99", 30, 99.99), "100-400": entre("De 100 a 400", 100, 400),
+    "401-800": entre("De 401 a 800", 400.01, 800), "801-1500": entre("De 801 a 1.500", 800.01, 1500), "1501-": entre("Más de 1.500", 1500.01),
+  },
+};
 const NAVEGACION: Filtro = {
   label: "Navegación",
   valor: (p) => (p.specs.has_gps === false ? "sin-gps" : p.specs.maps === true ? "mapas" : p.specs.maps === false ? "gps" : null),
@@ -41,21 +50,22 @@ const AUTONOMIA: Filtro = { label: "Autonomía máx.", valor: horas, opciones: d
 const FRENO: Filtro = { label: "Luz de freno", valor: (p) => (p.specs.brake_light === true ? "si" : null), opciones: { si: es("Sí", "si") } };
 /** Filtros propios de un listado, por el nombre que llevan en la dirección. Los tramos de lúmenes, los del ⓘ de la ficha */
 export function filtrosDe(l: Listado): Record<string, Filtro> {
-  // El índice, Luces, Ciclocomputadores y Smartwatches juntan productos distintos: solo llevan lo común (marca, precio, orden y buscar)
+  // El índice, Luces, Ciclocomputadores y Smartwatches juntan productos distintos: solo llevan lo común (y Luces, los lúmenes: Edgar, 28-12-2026)
+  if (l.clase === "grupo") return { lumenes: LUMENES };
   if (l.clase !== "familia" || tieneBloques(l)) return {};
   switch (l.familia) {
     case "luz-delantera":
       return {
-        lumenes: { label: "Lúmenes", valor: lumenes, opciones: { ciudad: entre("Hasta 400 · ciudad", 0, 400), carretera: entre("401–800 · carretera", 401, 800), caminos: entre("801–1.500 · caminos", 801, 1500), tecnico: entre("Más de 1.500 · MTB", 1501) } },
+        lumenes: LUMENES,
         autonomia: AUTONOMIA, energia: ENERGIA,
       };
     case "luz-trasera":
       return {
-        lumenes: { label: "Lúmenes", valor: lumenes, opciones: { "30": entre("30 o más", 30), "81": entre("Más de 80", 81), "151": entre("Más de 150", 151) } },
+        lumenes: LUMENES,
         energia: ENERGIA, freno: FRENO,
       };
     case "luz-radar":
-      return { alcance: { label: "Alcance radar", valor: MEDIDAS["Detecta coches a"], opciones: desde("m", 150, 160, 190) }, autonomia: AUTONOMIA, freno: FRENO };
+      return { lumenes: LUMENES, alcance: { label: "Alcance radar", valor: MEDIDAS["Detecta coches a"], opciones: desde("m", 150, 160, 190) }, autonomia: AUTONOMIA, freno: FRENO };
     case "ciclocomputador":
       return {
         ...(l.seccion?.ruta === "con-gps" ? { navegacion: NAVEGACION } : {}),
