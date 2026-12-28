@@ -55,8 +55,8 @@ export default function TransparencyPage() {
       <h2>Cómo se calcula la nota calidad-precio</h2>
       <p>
         Es una nota de 0 a 10 que compara lo que trae cada bici con lo que suelen traer las de su mismo tipo por ese precio.
-        Un 6 es lo normal; más, que trae más de lo habitual. En carretera y gravel miramos el grupo (35 %), el cuadro (20 %),
-        las ruedas (20 %), el peso (15 %), los frenos (5 %) y el potenciómetro (5 %). En montaña, la suspensión (30 %), el
+        Un 6 es lo normal; más, que trae más de lo habitual. En carretera y gravel damos hasta 35 puntos al grupo, 20 al cuadro,
+        20 a las ruedas, 15 al peso, 5 a los frenos y 10 a que traiga potenciómetro. En montaña, la suspensión (30 %), el
         grupo (25 %), el cuadro (15 %), las ruedas (10 %), el peso (10 %), los frenos (5 %) y la tija telescópica (5 %). En
         ciudad, el grupo (30 %), que traiga luces, guardabarros y portabultos (25 %), el cuadro (15 %), el peso (15 %) y los
         frenos (15 %). En las eléctricas, el motor y la batería son el 40 % y lo demás se reparte el resto. Si falta un dato,

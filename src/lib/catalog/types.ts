@@ -101,4 +101,6 @@ export type QualityScore = {
   /** Parte del peso de la fórmula cubierta con datos reales (0–1) */
   coverage: number;
   formulaVersion: number;
+  /** Lo que más le suma, dicho con un ejemplo frente a las de su precio (tarjetas de la guía) */
+  ejemplo?: string | null;
 };

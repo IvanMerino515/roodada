@@ -52,6 +52,11 @@ async function Results({ params }: { params: Record<string, string | string[] | 
 
   const { results, matched, resto, requisito } = recommend(await getCatalog(), answers);
   const shown = results.length;
+  // Con pocas que encajen se añaden otras que no cumplen todo: no se cuentan como suyas (Edgar, 28-12-2026)
+  const pasadas = results.filter((r) => r.overBudget).length;
+  const incompletas = results.filter((r) => r.falta && !r.overBudget).length;
+  const pocas = matched < shown || incompletas > 0;
+  const suyas = pocas ? shown - pasadas - incompletas : shown;
   const query = answersToSearch(answers);
 
   return (
@@ -79,13 +84,17 @@ async function Results({ params }: { params: Record<string, string | string[] | 
       />
       <div className="wrap grid-swiss gap-y-2 pt-4 pb-3 items-end">
         <h1 className="col-span-4 md:col-span-5 lg:col-span-8 text-display uppercase">
-          {shown ? <>Tus {shown === 1 ? "bici" : <><span className="num">{shown}</span> bicis</>}</> : "Sin resultados"}
+          {!shown ? "Sin resultados" : suyas === 0 ? "Ninguna encaja del todo" : suyas === 1 ? "Tu bici" : <>Tus <span className="num">{suyas}</span> bicis</>}
+          {suyas < shown && <span className="block text-h3">{suyas ? "y " : ""}{shown - suyas === 1 ? "1 que se queda cerca" : `${shown - suyas} que se quedan cerca`}</span>}
         </h1>
         <p className="col-span-4 md:col-span-3 lg:col-span-4 text-small">
           {matched > shown
             ? `De ${matched} bicis que encajan contigo, estas son las ${shown} que mejor cumplen lo que nos has contado.`
-            : `${matched} ${matched === 1 ? "bici encaja" : "bicis encajan"} con tus respuestas.`}{" "}
-          {results.some((r) => r.falta) && "Como son pocas, añadimos alguna que se queda cerca. "}
+            : `${matched || "Ninguna"} ${matched > 1 ? "bicis encajan" : "bici encaja"} con tus respuestas.`}{" "}
+          {suyas < shown && `Añadimos ${[
+            pasadas ? `${pasadas} que ${pasadas === 1 ? "se pasa" : "se pasan"} un poco de tu presupuesto` : "",
+            incompletas ? `${incompletas} a ${incompletas === 1 ? "la" : "las"} que le${incompletas === 1 ? "" : "s"} falta algo de lo que marcaste` : "",
+          ].filter(Boolean).join(" y ")}. `}
           Cada una con su papel, lo bueno y lo malo.
         </p>
       </div>

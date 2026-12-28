@@ -51,7 +51,8 @@ export function Guide() {
     }
   }, [step, vuelta]);
   // Qué hay para lo que busca: marcas, y cuántas bicis caben en el presupuesto con cada imprescindible
-  const opciones = useOpciones(step === "filtros", a.uso, a.electrica, a.presupuesto, a.grupo, a.imprescindibles);
+  const marcado = Boolean(a.imprescindibles?.length || grupoFor(a).length || platoFor(a) || a.descartar?.length);
+  const opciones = useOpciones(step === "filtros", a.uso, a.electrica, a.presupuesto, a.altura, a.grupo, a.imprescindibles, a.platos, a.descartar);
   const [finding, startFinding] = useTransition();
   const index = STEPS.indexOf(step);
   // Hacia dónde entra la pregunta nueva: desde la derecha al avanzar, desde la izquierda al volver.
@@ -520,7 +521,7 @@ export function Guide() {
                     selected={on}
                     title={IMPRESCINDIBLES[k]}
                     count={on && d?.n === 0 ? undefined : d?.n}
-                    hint={d && d.n === 0 ? sinDisponibles(IMPRESCINDIBLES[k].toLowerCase(), a.presupuesto, d.desde) : undefined}
+                    hint={d && d.n === 0 ? sinDisponibles(IMPRESCINDIBLES[k].toLowerCase(), a.presupuesto, d.desde, marcado) : undefined}
                     onClick={() => setA((p) => ({ ...p, imprescindibles: toggle(p.imprescindibles, k) }))}
                   />
                 );
@@ -541,7 +542,7 @@ export function Guide() {
                     selected={on}
                     title={GRUPOS[k].label}
                     count={on && d?.n === 0 ? undefined : d?.n}
-                    hint={d && d.n === 0 ? sinDisponibles(`grupo ${GRUPOS[k].label}`, a.presupuesto, d.desde) : undefined}
+                    hint={d && d.n === 0 ? sinDisponibles(`grupo ${GRUPOS[k].label}`, a.presupuesto, d.desde, marcado) : undefined}
                     onClick={() => setA((p) => ({ ...p, grupo: toggle(p.grupo, k) }))}
                   />
                 );
@@ -559,7 +560,7 @@ export function Guide() {
                       selected={on}
                       title={PLATOS[k].label}
                       count={on && d?.n === 0 ? undefined : d?.n}
-                      hint={d && d.n === 0 ? sinDisponibles(`platos ${PLATOS[k].label.toLowerCase()}`, a.presupuesto, d.desde) : PLATOS[k].hint}
+                      hint={d && d.n === 0 ? sinDisponibles(`platos ${PLATOS[k].label.toLowerCase()}`, a.presupuesto, d.desde, marcado) : PLATOS[k].hint}
                       onClick={() => setA((p) => ({ ...p, platos: p.platos === k ? undefined : k }))}
                     />
                   );
@@ -1119,7 +1120,7 @@ type Opciones = {
 };
 
 /** Marcas y disponibilidad de cada imprescindible para lo que busca (solo se pide en el paso de filtros) */
-function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, presupuesto?: number, grupo?: GrupoKey[], imprescindibles?: ImprescindibleKey[]): Opciones | null {
+function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, presupuesto?: number, altura?: number, grupo?: GrupoKey[], imprescindibles?: ImprescindibleKey[], platos?: PlatosKey, descartar?: string[]): Opciones | null {
   const [data, setData] = useState<Opciones | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -1128,22 +1129,27 @@ function useOpciones(active: boolean, uso?: UseKey, electrica?: ElectricKey, pre
     if (uso) p.set("uso", uso);
     if (electrica) p.set("electrica", electrica);
     if (presupuesto) p.set("presupuesto", String(presupuesto));
+    if (altura) p.set("altura", String(altura));
     const grupos = grupoFor({ uso, grupo });
     if (grupos.length) p.set("grupo", grupos.join(","));
     if (imprescindibles?.length) p.set("imprescindibles", imprescindibles.join(","));
+    const plato = platoFor({ uso, platos });
+    if (plato) p.set("platos", plato);
+    if (descartar?.length) p.set("descartar", descartar.join(","));
     fetch(`/api/bicis?${p}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: Opciones | null) => d && setData(d))
       .catch(() => {});
     return () => ctrl.abort();
-  }, [active, uso, electrica, presupuesto, grupo, imprescindibles]);
+  }, [active, uso, electrica, presupuesto, altura, grupo, imprescindibles, platos, descartar]);
   return data;
 }
 
 /** «Con 2.500 € el potenciómetro se queda fuera: la primera que lo lleva cuesta 3.000 €» */
-function sinDisponibles(que: string, presupuesto: number | undefined, desde: number | null) {
-  if (desde === null) return `No tenemos ninguna con ${que} para lo que buscas.`;
-  return `Con ${presupuesto ? eur(presupuesto) : "tu presupuesto"} se queda fuera: la primera con ${que} para lo que buscas cuesta ${eur(desde)}.`;
+function sinDisponibles(que: string, presupuesto: number | undefined, desde: number | null, marcado: boolean) {
+  const busca = marcado ? "y lo demás que has marcado" : "para lo que buscas";
+  if (desde === null) return `No tenemos ninguna con ${que} ${busca}.`;
+  return `Con ${presupuesto ? eur(presupuesto) : "tu presupuesto"} se queda fuera: la primera con ${que} ${busca} cuesta ${eur(desde)}.`;
 }
 
 /** Marcas que no quiere ver: solo las que tienen bicis para lo que busca */

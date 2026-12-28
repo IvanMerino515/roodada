@@ -15,9 +15,12 @@ const nota = (b: Bike, p = piezas) => notaCalidad(b, p, curvas).total;
 const road = bikes.find((b) => b.category === "bici-carretera" && !b.electric && b.inStock && b.tier === 3 && b.quality.total > 3 && b.quality.total < 7)!;
 
 describe("nota calidad-precio", () => {
-  it("los pesos suman 100 en todos los tipos, con y sin motor", () => {
+  it("los pesos suman 100; donde cuenta el potenciómetro, 5 más (3 en eléctricas)", () => {
     for (const category of ["bici-carretera", "bici-gravel", "bici-mtb", "bici-urbana"] as const)
-      for (const electric of [true, false]) expect(Object.values(pesosDe({ category, electric })).reduce((x, y) => x + y, 0)).toBeCloseTo(100);
+      for (const electric of [true, false]) {
+        const p = pesosDe({ category, electric });
+        expect(Object.values(p).reduce((x, y) => x + y, 0)).toBeCloseTo(!p.potenciometro ? 100 : electric ? 103 : 105);
+      }
   });
   it("lo normal es un 6: la media de cada grupo está ahí", () => {
     const notas = bikes.filter(tieneNota).map((b) => b.quality.total);
@@ -27,6 +30,10 @@ describe("nota calidad-precio", () => {
     expect(nota({ ...road, tier: 5 })).toBeGreaterThan(nota(road));
     expect(nota(road, { ruedas: 1, suspension: null })).toBeGreaterThan(nota(road));
     expect(nota(road, { ruedas: 0.4, suspension: null })).toBeLessThanOrEqual(nota(road));
+  });
+  it("traer potenciómetro sube la nota 1 punto", () => {
+    const con = (powerMeter: boolean) => nota({ ...road, specs: { ...road.specs, powerMeter } });
+    expect(con(true) - con(false)).toBeCloseTo(1);
   });
   it("lo mismo más barato, mejor nota", () => {
     expect(nota({ ...road, priceCents: road.priceCents * 0.7 })).toBeGreaterThan(nota(road));

@@ -1,6 +1,6 @@
 // Convierte las filas de Supabase en el catálogo de la web y calcula lo que depende de la
 // cohorte (percentiles y nota calidad-precio). Función pura: se prueba sin base de datos.
-import { calcularCurvas, notaCalidad, type BiciNota, type Curvas } from "../recommender/calidad";
+import { calcularCurvas, ejemploNota, notaCalidad, type BiciNota, type Curvas } from "../recommender/calidad";
 import { percentile, sortedValues } from "../recommender/percentile";
 import { qualityScore, type QualityFormula } from "../recommender/quality";
 import { groupsetTier } from "../recommender/tiers";
@@ -231,7 +231,11 @@ function percentiles(b: BaseBike, dist: Distributions): Bike["pct"] {
 
 function finishBike(b: BaseBike, piezas: Piezas, { dist, curvas }: CatalogStats, formula: QualityFormula): Bike {
   const pct = percentiles(b, dist);
-  if (b.category !== "bici-infantil") return { ...b, pct, quality: notaCalidad({ ...b, pct }, piezas, curvas) };
+  if (b.category !== "bici-infantil") {
+    const bici = { ...b, pct, quality: notaCalidad({ ...b, pct }, piezas, curvas) };
+    // Solo se cuenta en las notas altas
+    return bici.quality.total >= 7 ? { ...bici, quality: { ...bici.quality, ejemplo: ejemploNota(bici, curvas) } } : bici;
+  }
   const quality = qualityScore(
     {
       tier: b.tier,

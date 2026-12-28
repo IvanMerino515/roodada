@@ -5,9 +5,12 @@ import type { Bike, QualityScore } from "../catalog/types";
 import type { Piezas } from "../catalog/piezas";
 import { DISCIPLINE_LABEL, eur } from "../format";
 
-/** Puntos de cada parte sobre 100. En las eléctricas, 40 son del motor y la batería y el resto se reparte los otros 60 */
+/**
+ * Puntos de cada parte (suman 100; en carretera y gravel, 105). En las eléctricas, 40 son del motor y la batería y el resto se reparte los otros 60.
+ * El potenciómetro son 10 (Edgar, 28-12-2026; antes 5): traerlo sube la nota 1 punto, porque añadirlo luego es caro.
+ */
 const PESOS = {
-  ruta: { grupo: 35, cuadro: 20, ruedas: 20, peso: 15, frenos: 5, potenciometro: 5 },
+  ruta: { grupo: 35, cuadro: 20, ruedas: 20, peso: 15, frenos: 5, potenciometro: 10 },
   montana: { suspension: 30, grupo: 25, cuadro: 15, ruedas: 10, peso: 10, frenos: 5, tija: 5 },
   ciudad: { grupo: 30, equipamiento: 25, cuadro: 15, peso: 15, frenos: 15 },
 } as const;
@@ -122,6 +125,7 @@ const curvaDe = (b: BiciNota, curvas: Curvas) => {
 export function notaCalidad(b: BiciNota, piezas: Piezas, curvas: Curvas): QualityScore {
   const partials = partesDe(b, piezas) as Record<string, number | null>;
   const pesos = Object.entries(pesosDe(b));
+  const puntos = pesos.reduce((s, [, w]) => s + w, 0);
   const usadas = Object.fromEntries(pesos.map(([k]) => [k, partials[k]]));
   const g = curvaDe(b, curvas);
   if (!g || !comparable(b)) return { total: 5, partials: usadas, coverage: 0, formulaVersion: 2 };
@@ -131,7 +135,7 @@ export function notaCalidad(b: BiciNota, piezas: Piezas, curvas: Curvas): Qualit
   return {
     total: Math.round(10 * Math.max(0, Math.min(10, total))) / 10,
     partials: usadas,
-    coverage: pesos.reduce((s, [k, w]) => s + (partials[k] === null ? 0 : k === "peso" && b.weightG === null ? w / 2 : w), 0) / 100,
+    coverage: pesos.reduce((s, [k, w]) => s + (partials[k] === null ? 0 : k === "peso" && b.weightG === null ? w / 2 : w), 0) / puntos,
     formulaVersion: 2,
   };
 }
@@ -145,10 +149,46 @@ export function etiquetaNota(total: number): string {
 
 // ─── Por qué tiene esa nota (ficha) ───
 
+/** El mejor ejemplo de por qué la nota es alta: lo que más suma, si lo superan pocas de las de su precio. Si no, null */
+export function ejemploNota(b: Bike, curvas: Curvas): string | null {
+  const cerca = tieneNota(b) ? parecidas(b, curvas) : [];
+  const s = b.specs;
+  let mejor: { puntos: number; texto: string } | null = null;
+  for (const [k, w] of Object.entries(pesosDe(b)) as [Parte, number][]) {
+    if (k === "potenciometro") continue; // ya tiene su propia línea en la tarjeta
+    const mio = b.quality.partials[k];
+    const suyos = valoresDe(cerca, k);
+    if (mio == null || suyos.length < MIN_PARECIDAS) continue;
+    const puntos = w * (mio - media(suyos));
+    const n = suyos.filter((v) => v < mio - 0.005).length;
+    if (puntos < MIN_PUNTOS || n * 2 < suyos.length || (mejor && mejor.puntos >= puntos)) continue;
+    const de = `${n === suyos.length ? `las ${n}` : `${n} de ${suyos.length}`} bicis de precio parecido`;
+    const texto: Record<Exclude<Parte, "potenciometro">, string> = {
+      grupo: `lleva ${s.groupset}${s.shifting === "electronico" ? " electrónico" : ""}, mejor grupo que ${de}`,
+      cuadro: `cuadro de ${b.frameMaterial}, mejor que el de ${de}`,
+      ruedas: `ruedas de ${mio === 1 ? "carbono" : "aluminio"}, que no llevan ${de}`,
+      peso: `pesa menos que ${de}`,
+      frenos: `mejores frenos que ${de}`,
+      suspension: `mejor suspensión que ${de}`,
+      tija: `trae tija telescópica, y ${de} no`,
+      equipamiento: `${nombre(b, k).replace(/^T/, "t")}; ${de} traen menos`,
+      motor: `mejor motor y batería que ${de}`,
+    };
+    mejor = { puntos, texto: texto[k] };
+  }
+  return mejor?.texto ?? null;
+}
+
 export type Explicacion = { suma: string[]; resta: string[]; con: string };
 /** Con menos parecidas no se dan cifras; con menos puntos de diferencia, no se cuenta */
 const MIN_PARECIDAS = 5;
 const MIN_PUNTOS = 1;
+
+/** Las de su grupo que cuestan casi lo mismo (±10 %) */
+const parecidas = (b: Bike, curvas: Curvas): Fila[] =>
+  curvaDe(b, curvas)?.curva.filas.filter((f) => f[0] !== b.id && Math.abs(f[1] / b.priceCents - 1) <= 0.1) ?? [];
+const valoresDe = (filas: Fila[], k: Parte) => filas.map((f) => f[3 + PARTES.indexOf(k)]).filter((v): v is number => v !== null);
+const media = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
 
 const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : xs[0]);
 
@@ -175,14 +215,14 @@ function nombre(b: Bike, k: Parte): string {
 export function explicarNota(b: Bike, curvas: Curvas): Explicacion | null {
   const g = tieneNota(b) ? curvaDe(b, curvas) : null;
   if (!g) return null;
-  const cerca = g.curva.filas.filter((f) => f[0] !== b.id && Math.abs(f[1] / b.priceCents - 1) <= 0.1);
+  const cerca = parecidas(b, curvas);
   if (cerca.length < MIN_PARECIDAS) return null;
   const lineas: { puntos: number; texto: string }[] = [];
   for (const [k, w] of Object.entries(pesosDe(b)) as [Parte, number][]) {
     const mio = b.quality.partials[k];
-    const suyos = cerca.map((f) => f[3 + PARTES.indexOf(k)]).filter((v): v is number => v !== null);
+    const suyos = valoresDe(cerca, k);
     if (mio == null || suyos.length < MIN_PARECIDAS) continue;
-    const puntos = w * (mio - suyos.reduce((s, v) => s + v, 0) / suyos.length);
+    const puntos = w * (mio - media(suyos));
     if (Math.abs(puntos) < MIN_PUNTOS) continue;
     const electronicas = cerca.filter((f) => f[2] === 1).length;
     if (k === "grupo" && puntos < 0 && b.specs.shifting === "mecanico" && electronicas >= cerca.length / 3) {

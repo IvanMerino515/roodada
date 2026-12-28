@@ -29,7 +29,7 @@ Cerrada con Edgar el 28-12-2026. `src/lib/recommender/calidad.ts` (nota y explic
 
 | Lo que trae (0–100) | Puntos |
 |---|---|
-| Carretera y gravel | grupo 35 · cuadro 20 · ruedas 20 · peso 15 · frenos 5 · potenciómetro 5 |
+| Carretera y gravel | grupo 35 · cuadro 20 · ruedas 20 · peso 15 · frenos 5 · potenciómetro 10 (Edgar, 28-12-2026: sube la nota 1 punto, porque añadirlo luego es caro; aquí el total es 105) |
 | Montaña | suspensión 30 · grupo 25 · cuadro 15 · ruedas 10 · peso 10 · frenos 5 · tija telescópica 5 |
 | Ciudad | grupo 30 · luces, guardabarros y portabultos 25 · cuadro 15 · peso 15 · frenos 15 |
 | Eléctricas | motor y batería 40; los otros 60, repartidos como en su tipo |
@@ -40,6 +40,7 @@ Cerrada con Edgar el 28-12-2026. `src/lib/recommender/calidad.ts` (nota y explic
 - **Suspensión:** gama del modelo por palabras clave (`SUSPENSION`), no recorrido.
 - **Etiquetas (ficha):** «Muy buena compra» 8 o más · «Buena compra» 7–7,9 · «Precio justo» 5,5–6,9 · «Las hay mejor equipadas» menos de 5,5.
 - **«Lo que suma» y «Lo que resta» (ficha):** hasta 3 y 3, frente a las de su grupo que cuestan ±10 %; con menos de 5 parecidas no se enseña. Los datos que faltan no se mencionan.
+- **Tarjetas de la guía:** con un 7 o más, la nota lleva el ejemplo que más le suma (`ejemploNota`: solo si supera al menos a la mitad de las de su precio). Las comparaciones se dicen como «7 de cada 10 bicis de su tipo», no en porcentajes.
 - Sin precio no hay nota. En infantil no se enseña; por dentro usa la fórmula antigua (`quality.ts`, `score_formulas`).
 
 ## Preguntas (`questions.ts`)
@@ -57,6 +58,7 @@ Orden: **tipo de Roodador → ¿eléctrica? → presupuesto (solo la bici) → u
 
 - **Grupo** (`GRUPOS`, `gruposFor`): obligatorio, y vale **ese o uno superior de su marca** si entra en el presupuesto (Ultegra → Ultegra y Dura-Ace). Carretera: 105, Ultegra, Dura-Ace, Rival, Force, Red. Gravel: GRX (sin serie), Apex, Rival, Force, Red. Montaña: Deore, SLX, XT, XTR, Eagle 70, GX o Eagle 90, X0, XX. En ciudad y paseo, solo la marca, como antes.
 - **Platos** (`PLATOS`, `platosFor`, `hasPlatos`): obligatorios y de medida exacta (Edgar, 26-12-2026); si la marca no publica la medida, la bici no sale. Una sola opción. Carretera: 50/34, 52/36, 54/40 y las de SRAM 46/33, 48/35, 50/37 (desarrollo parecido, porque sus cassettes empiezan en 10 dientes, pero no se mezclan). Gravel: monoplato o dos (manda la medida; si falta, 1x/2x). En montaña no se pregunta: casi todo es monoplato.
+- El número de cada imprescindible, grupo y platos dice cuántas quedarían al marcarlo, contando la altura y lo demás ya marcado (Edgar, 28-12-2026; `/api/bicis?marcas=1`).
 - Un grupo o unos platos que no son de su uso no cuentan (`grupoFor`, `platoFor`).
 
 | Roodador | Usos | Entrepierna | Prioridades |

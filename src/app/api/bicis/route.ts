@@ -1,12 +1,13 @@
 // Ayudas de la guía para el Roodador avanzado y experto:
 // - ?q=tarmac&uso=carretera → buscar su bici actual en el catálogo (máx. 8, con o sin stock)
-// - ?marcas=1&uso=…&electrica=…&presupuesto=… → marcas que tienen bicis para lo que busca (para descartar) y, para
-//   cada imprescindible y grupo (o superior) y platos (estos, con el grupo y los imprescindibles ya marcados), cuántas caben en el presupuesto y desde cuánto empiezan (para avisar
+// - ?marcas=1&uso=…&electrica=…&presupuesto=…&altura=… → marcas que tienen bicis para lo que busca (para descartar) y, para
+//   cada imprescindible, grupo (o superior) y platos, cuántas quedarían al marcarlo con lo demás ya marcado: cuántas caben en el presupuesto y desde cuánto empiezan (para avisar
 //   «con este presupuesto el potenciómetro se queda fuera: la primera empieza en 3.000 €»)
 // Solo devuelve nombres y slugs, nunca el catálogo entero.
 import { z } from "zod";
 
 import { getCatalog } from "@/lib/catalog/load";
+import { fitSize } from "@/lib/recommender/sizing";
 import { HAS, hasGrupo, hasPlatos, matchesElectric, matchesPreferences, matchesUse } from "@/lib/recommender/filters";
 import { answersSchema, ELECTRIC, gruposFor, IMPRESCINDIBLES, platosFor, USES, type Answers, type GrupoKey, type ImprescindibleKey, type PlatosKey } from "@/lib/recommender/questions";
 
@@ -20,8 +21,11 @@ const schema = z.object({
   uso: z.enum(keys(USES)).optional(),
   electrica: z.enum(keys(ELECTRIC)).optional(),
   presupuesto: z.coerce.number().int().min(100).max(20000).optional(),
+  altura: answersSchema.shape.altura.optional(),
   grupo: lista(answersSchema.shape.grupo),
   imprescindibles: lista(answersSchema.shape.imprescindibles),
+  platos: answersSchema.shape.platos,
+  descartar: lista(answersSchema.shape.descartar),
 });
 
 /** Sin tildes ni mayúsculas: «Cervélo» = «cervelo» */
@@ -31,8 +35,9 @@ export async function GET(request: Request) {
   const params = Object.fromEntries([...new URL(request.url).searchParams].filter(([, v]) => v !== ""));
   const parsed = schema.safeParse(params);
   if (!parsed.success) return Response.json({ error: "Datos no válidos" }, { status: 400 });
-  const { q, marcas, uso, electrica, presupuesto, grupo, imprescindibles: pedidos } = parsed.data;
-  const bikes = await getCatalog({ sizes: false });
+  const { q, marcas, uso, electrica, presupuesto, altura, grupo, imprescindibles: pedidos, platos: platoPedido, descartar } = parsed.data;
+  // Con la altura hacen falta las tallas: así cada opción cuenta lo mismo que el contador de la guía
+  const bikes = await getCatalog({ sizes: Boolean(marcas && altura) });
   const cache = { headers: { "Cache-Control": "public, max-age=300, s-maxage=3600" } };
 
   if (marcas) {
@@ -50,10 +55,12 @@ export async function GET(request: Request) {
       if (!b.inStock || b.priceCents <= 0) continue;
       if (uso && !matchesUse(b, uso)) continue;
       if (electrica && uso !== "infantil" && !matchesElectric(b, electrica)) continue;
-      for (const k of Object.keys(imprescindibles) as ImprescindibleKey[]) if (HAS[k](b)) tally(imprescindibles[k], b);
-      for (const k of Object.keys(grupos) as GrupoKey[]) if (hasGrupo(b, k)) tally(grupos[k], b);
-      if (matchesPreferences(b, { uso, grupo, imprescindibles: pedidos } as Answers))
-        for (const k of Object.keys(platos) as PlatosKey[]) if (hasPlatos(b, k)) tally(platos[k], b);
+      if (altura && !fitSize(b.sizes, altura, undefined, { unica: true })) continue;
+      // Cada opción, con lo demás ya marcado. De grupo y de platos vale uno: se cuenta sin los otros de su lista
+      const cumple = (sin: Partial<Answers>) => matchesPreferences(b, { uso, grupo, imprescindibles: pedidos, platos: platoPedido, descartar, ...sin } as Answers);
+      if (cumple({})) for (const k of Object.keys(imprescindibles) as ImprescindibleKey[]) if (HAS[k](b)) tally(imprescindibles[k], b);
+      if (cumple({ grupo: [] })) for (const k of Object.keys(grupos) as GrupoKey[]) if (hasGrupo(b, k)) tally(grupos[k], b);
+      if (cumple({ platos: undefined })) for (const k of Object.keys(platos) as PlatosKey[]) if (hasPlatos(b, k)) tally(platos[k], b);
       if (presupuesto && b.priceCents > presupuesto * 110) continue;
       const m = counts.get(b.brandSlug) ?? { slug: b.brandSlug, name: b.brand, n: 0 };
       m.n++;
