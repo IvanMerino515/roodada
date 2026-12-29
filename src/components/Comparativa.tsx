@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { FALTA_IDIOMA } from "@/lib/accesorios/ficha";
 import { HuecosComparar } from "./HuecosComparar";
 import { InfoTip } from "./InfoTip";
@@ -5,6 +7,8 @@ import { fotoProducto } from "./TarjetaProducto";
 import { MISSING } from "@/lib/format";
 import { comparar, etiquetaDe, tipoDe, type Celda } from "@/lib/productos/comparar";
 import { cualElegir } from "@/lib/productos/elegir";
+import type { Grupo, Familia } from "@/lib/productos/familias";
+import { getProductos } from "@/lib/productos/load";
 import { aLaVentaProducto, precioTexto, textoSalida } from "@/lib/productos/precio";
 import { sistemasPropios } from "@/lib/productos/reloj";
 import { avisos, tablaModos, vistazo } from "@/lib/productos/specs";
@@ -12,6 +16,25 @@ import type { Producto } from "@/lib/productos/tipos";
 
 const CELDA = "px-2 py-1 border-r border-border last:border-r-0 align-top";
 const FALTA = "italic bg-[var(--ds-roodada-principal-50)] text-[var(--ds-roodada-principal-700)]";
+
+const COMPARADORES: { ruta: string; nombre: string; de: Grupo | Familia }[] = [
+  { ruta: "luces", nombre: "Luces", de: "luces" },
+  { ruta: "ciclocomputadores", nombre: "Ciclocomputadores", de: "ciclocomputador" },
+  { ruta: "relojes", nombre: "Smartwatches", de: "reloj" },
+  { ruta: "rodillos", nombre: "Rodillos", de: "rodillo" },
+];
+
+/** Para pasar de un comparador de accesorios a otro. Sin productos publicados, el suyo no sale */
+export async function TiposComparar({ actual }: { actual?: string }) {
+  const todos = await getProductos();
+  return (
+    <nav aria-label="Qué accesorios comparas" className="flex flex-wrap gap-1">
+      {COMPARADORES.filter((c) => todos.some((p) => (c.de === "luces" ? p.familia.startsWith("luz-") : p.familia === c.de))).map((c) => (
+        <Link key={c.ruta} href={`/comparativa/${c.ruta}`} aria-current={c.ruta === actual ? "page" : undefined} className={`btn ${c.ruta === actual ? "btn-solid" : ""}`}>{c.nombre}</Link>
+      ))}
+    </nav>
+  );
+}
 
 /** Selector y tabla del comparador de accesorios. `todos`: entre los que se puede elegir; `ruta`: la dirección sin la lista */
 export function Comparativa({ ruta, productos, todos, nombre }: { ruta: string; productos: Producto[]; todos: Producto[]; nombre: { uno: string; varios: string } }) {
@@ -48,7 +71,7 @@ function Tabla({ productos }: { productos: Producto[] }) {
       {(antes.length > 0 || mezcla) && (
         <ul className="m-0 px-2 py-1 list-none border border-border bg-white grid gap-0.5 text-small">
           {antes.map(({ p, a }) => <li key={`${p.id}-${a}`}><strong>{p.marca} {p.nombre}:</strong> {a}</li>)}
-          {mezcla && <li>{familia === "reloj" ? "No todos llevan GPS: solo se marca lo mejor entre los del mismo tipo." : familia === "ciclocomputador" ? "No son del mismo tipo (con GPS, magnético o de sensor inalámbrico): solo se marca lo mejor entre los del mismo tipo." : "No se alimentan igual: solo se marca lo mejor entre las que se alimentan de la misma forma."}</li>}
+          {mezcla && <li>{familia === "reloj" ? "No todos llevan GPS: solo se marca lo mejor entre los del mismo tipo." : familia === "ciclocomputador" ? "No son del mismo tipo (con GPS, magnético o de sensor inalámbrico): solo se marca lo mejor entre los del mismo tipo." : familia === "rodillo" ? "No son del mismo tipo (transmisión directa, de rueda o de rulos): solo se marca lo mejor entre los del mismo tipo." : "No se alimentan igual: solo se marca lo mejor entre las que se alimentan de la misma forma."}</li>}
         </ul>
       )}
       <div className="overflow-x-auto border border-border" tabIndex={0} role="region" aria-label="Comparativa (desliza para verlos todos)">

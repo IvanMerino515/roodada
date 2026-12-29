@@ -3,7 +3,7 @@
 // y en amarillo, y solo entre los del mismo tipo (`tipoDe`). Funciones puras.
 import { explica, nombres, sino, sub, type Apartado } from "../accesorios/ficha";
 import { energiaDe } from "../accesorios/recomendar";
-import { MAX_COMPARAR, POSICIONES, RUTA_GPS, RUTA_RELOJES, rutaLuces, type Posicion } from "./posiciones";
+import { MAX_COMPARAR, POSICIONES, RUTA_GPS, RUTA_RELOJES, RUTA_RODILLOS, rutaLuces, type Posicion } from "./posiciones";
 import { avisosPrecio, disponible, precioTexto } from "./precio";
 import type { Familia } from "./familias";
 import { horasReloj } from "./reloj";
@@ -27,17 +27,17 @@ export const seleccionDe = (familia: Familia, slugs: string[], todos: Producto[]
 /** Dirección del comparador con este producto ya puesto; null si no se puede comparar */
 export function rutaCompararCon(p: Producto): string | null {
   const pos = posicionDe(p);
-  return pos ? rutaLuces(pos) + p.slug : p.familia === "ciclocomputador" ? RUTA_GPS + p.slug : p.familia === "reloj" ? RUTA_RELOJES + p.slug : null;
+  return pos ? rutaLuces(pos) + p.slug : p.familia === "ciclocomputador" ? RUTA_GPS + p.slug : p.familia === "reloj" ? RUTA_RELOJES + p.slug : p.familia === "rodillo" ? RUTA_RODILLOS + p.slug : null;
 }
 
 const alimentacion = (p: Producto) => energiaDe(p.specs);
 
-/** Solo compiten entre sí los del mismo tipo: luces con la misma alimentación, ciclocomputadores y relojes con el mismo posicionamiento */
-export const tipoDe = (p: Producto): string => (p.familia.startsWith("luz-") ? alimentacion(p) : String(p.specs.positioning_type ?? "gps"));
+/** Solo compiten entre sí los del mismo tipo: luces con la misma alimentación, ciclocomputadores y relojes con el mismo posicionamiento, rodillos del mismo tipo */
+export const tipoDe = (p: Producto): string => (p.familia.startsWith("luz-") ? alimentacion(p) : p.familia === "rodillo" ? String(p.specs.trainer_type) : String(p.specs.positioning_type ?? "gps"));
 
 /** Etiqueta en la cabecera del que no es del tipo corriente */
 export const etiquetaDe = (p: Producto): string | null =>
-  ({ dinamo: "Dinamo", "e-bike": "Para e-bike", magnetico: "Magnético · sin GPS", sensor_inalambrico: "Sin GPS", sin_gps: "Sin GPS" })[tipoDe(p)] ?? null;
+  ({ dinamo: "Dinamo", "e-bike": "Para e-bike", magnetico: "Magnético · sin GPS", sensor_inalambrico: "Sin GPS", sin_gps: "Sin GPS", rueda: "De rueda", rodillo_libre: "De rulos" })[tipoDe(p)] ?? null;
 
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 
@@ -91,8 +91,14 @@ export const MEDIDAS: Record<string, (p: Producto) => number | null> = {
   "Con GPS": (p) => n(p.specs.battery_hours_gps),
   "Ahorro de energía": (p) => n(p.specs.battery_hours_saver),
   ATM: (p) => n(p.specs.water_rating_atm),
+  // Rodillos. El ruido solo se compara medido a la misma velocidad: casi todas las marcas, a 25 km/h
+  "Potencia máxima": (p) => n(p.specs.max_power_w),
+  "Pendiente máxima": (p) => n(p.specs.max_grade_pct),
+  "Precisión": (p) => n(p.specs.accuracy_pct),
+  Ruido: (p) => (p.specs.noise_speed_kmh === 25 ? n(p.specs.noise_db) : null),
+  "Peso máximo del ciclista": (p) => n(p.specs.max_rider_weight_kg),
 };
-const GANA_MENOR = new Set(["Precio", "Peso", "Tiempo de carga"]);
+const GANA_MENOR = new Set(["Precio", "Peso", "Tiempo de carga", "Precisión", "Ruido"]);
 
 /** valor null: «No publicado», o `noAplica` si el producto no puede tener ese dato */
 export type Celda = { valor: string | null; info?: string; noAplica?: string; gana: boolean };
@@ -109,6 +115,7 @@ function noAplica(label: string, titulo: string, p: Producto): string | undefine
     // Una pulsera (vívosmart) se elige por la talla de la correa
     return label === "Diámetro de la esfera" && p.talla && !/mm/.test(p.talla) ? "No aplica: va por talla de correa" : undefined;
   }
+  if (p.familia === "rodillo") return p.specs.smart === false && ["Pendiente máxima", "Precisión", "Apps"].includes(label) ? "No es interactivo" : undefined;
   if (titulo === "Radar" && p.specs.radar !== true) return "Sin radar";
   const al = alimentacion(p);
   if (al !== "bateria" && (titulo === "Batería" || label === "Tipo de carga")) return al === "dinamo" ? "No aplica: va con dinamo" : "No aplica: va con la batería de la e-bike";
@@ -140,6 +147,7 @@ function apartadosDe(p: Producto): Apartado[] {
   const conectividad = { label: "Conectividad", valor: nombres(p.specs.connectivity), info: explicaConectividad(p.specs.connectivity) };
   return apartadosCompletos(p).map((g) => {
     if (g.titulo === "General") return { ...g, filas: [...compra(p), ...g.filas] };
+    if (p.familia === "rodillo") return g;
     if (p.familia === "ciclocomputador") return g.titulo !== "Navegación" ? g : { ...g, filas: [...g.filas, {
       // T13: solo en el comparador
       label: "Avisos de cruces de senderos", valor: sino(p.specs.trail_junction_alerts),

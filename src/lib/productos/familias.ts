@@ -1,9 +1,9 @@
 // Productos que no son bicis (8-12-2026): familias, nombres y rutas. Una sola fuente para la ficha (/accesorio/<slug>),
 // los listados (/accesorios/…), las migas, el JSON-LD y el sitemap. Nombres de Edgar (docs/LUCES_FRONT.md): «Focos» o
-// «Luz delantera», «Luz trasera», «Con radar». Si se añade una familia (rodillos, cascos…), va aquí y en `familiaDe`.
+// «Luz delantera», «Luz trasera», «Con radar». Si se añade una familia (cascos…), va aquí y en `familiaDe`.
 
-export type Familia = "ciclocomputador" | "reloj" | "luz-delantera" | "luz-trasera" | "luz-radar";
-/** Orden de Edgar (28-12-2026): Luces (delanteras, traseras y con radar), Ciclocomputadores y Smartwatches deportivos. Solo las luces van en grupo */
+export type Familia = "ciclocomputador" | "reloj" | "luz-delantera" | "luz-trasera" | "luz-radar" | "rodillo";
+/** Orden de Edgar (28-12-2026): Luces (delanteras, traseras y con radar), Ciclocomputadores y Smartwatches deportivos; los rodillos, al final (29-12-2026). Solo las luces van en grupo */
 export type Grupo = "luces";
 
 type Def = {
@@ -54,13 +54,20 @@ export const FAMILIAS: Record<Familia, Def> = {
     ruta: ["smartwatches"],
     intro: "Smartwatches y pulseras para correr, montar en bici o nadar: cada tamaño de esfera con su precio, autonomía y sensores.",
   },
+  rodillo: {
+    singular: "Rodillo",
+    plural: "Rodillos",
+    grupo: null,
+    ruta: ["rodillos"],
+    intro: "Rodillos para entrenar en casa: potencia, cuestas que imitan, apps y si sirven para el cambio y el eje de tu bici.",
+  },
 };
 
 export const GRUPOS: Record<Grupo, { nombre: string; ruta: string[]; intro: string }> = {
   luces: { nombre: "Luces", ruta: ["luces"], intro: "Luces delanteras, traseras y con radar, con los datos oficiales de cada marca." },
 };
 
-export const FAMILIAS_ORDEN: Familia[] = ["luz-delantera", "luz-trasera", "luz-radar", "ciclocomputador", "reloj"];
+export const FAMILIAS_ORDEN: Familia[] = ["luz-delantera", "luz-trasera", "luz-radar", "ciclocomputador", "reloj", "rodillo"];
 
 type Specs = Record<string, unknown>;
 type Seccion = { ruta: string; plural: string; intro: string; vale: (s: Specs) => boolean };
@@ -74,10 +81,15 @@ export const SECCIONES: Partial<Record<Familia, Seccion[]>> = {
     { ruta: "con-gps", plural: "Smartwatches con GPS", intro: "Con GPS propio: guardan la ruta, la velocidad y la distancia sin llevar el móvil.", vale: (s) => s.has_gps === true },
     { ruta: "sin-gps", plural: "Smartwatches sin GPS", intro: "Sin GPS propio: para guardar la ruta necesitan otro aparato, como el móvil.", vale: (s) => s.has_gps === false },
   ],
+  rodillo: [
+    { ruta: "transmision-directa", plural: "Rodillos de transmisión directa", intro: "Quitas la rueda trasera y la cadena mueve el rodillo: los más precisos y los que imitan cuestas más duras.", vale: (s) => s.trainer_type === "directo" },
+    { ruta: "de-rueda", plural: "Rodillos de rueda", intro: "La bici se monta con su rueda trasera, que gira apoyada en el rodillo: no hace falta casete.", vale: (s) => s.trainer_type === "rueda" },
+    { ruta: "de-rulos", plural: "Rodillos de rulos", intro: "La bici va suelta encima de tres rulos: entrenas el pedaleo y el equilibrio.", vale: (s) => s.trainer_type === "rodillo_libre" },
+  ],
 };
 
 /** Categorías de la base que son productos (no bicis) */
-export const CATEGORIAS_PRODUCTO = ["accesorio-luces", "electronica-ciclocomputadores", "electronica-relojes"] as const;
+export const CATEGORIAS_PRODUCTO = ["accesorio-luces", "electronica-ciclocomputadores", "electronica-relojes", "entrenamiento-rodillos"] as const;
 
 /**
  * Familia de un producto según su categoría y sus datos. Los «combo» (radar + faro que se venden juntos) van con los radares
@@ -86,6 +98,7 @@ export const CATEGORIAS_PRODUCTO = ["accesorio-luces", "electronica-ciclocomputa
 export function familiaDe(categoria: string, specs: Record<string, unknown>): Familia | null {
   if (categoria === "electronica-ciclocomputadores") return "ciclocomputador";
   if (categoria === "electronica-relojes") return "reloj";
+  if (categoria === "entrenamiento-rodillos") return "rodillo";
   if (categoria !== "accesorio-luces") return null;
   if (specs.radar === true || specs.position === "combo") return "luz-radar";
   if (specs.position === "delantera") return "luz-delantera";

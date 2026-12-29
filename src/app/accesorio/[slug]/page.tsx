@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: PageProps<"/accesorio/[slug]"
 }
 
 /**
- * Ficha de producto que no es bici (8-12-2026): luces, ciclocomputadores y relojes. Diseño de la de Edgar (mockup «Ficha ·
+ * Ficha de producto que no es bici (8-12-2026): luces, ciclocomputadores, relojes y rodillos. Diseño de la de Edgar (mockup «Ficha ·
  * Wahoo ELEMNT ACE»: marco, galería y filas de dato) con las migas y el SEO de las fichas de bici: Product, migas y preguntas
  * en JSON-LD, otros de la marca y alternativas por precio. Reglas de precio y datos: docs/ACCESORIOS_FRONT.md.
  */
@@ -185,7 +185,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
             )}
             {compararCon && (
               <div className="border-t border-border px-2 py-2">
-                <Link href={compararCon} className="btn w-full">Comparar con {esLuz ? "otras luces" : p.familia === "reloj" ? "otros relojes" : "otros ciclocomputadores"} <span aria-hidden="true">→</span></Link>
+                <Link href={compararCon} className="btn w-full">Comparar con {esLuz ? "otras luces" : p.familia === "reloj" ? "otros relojes" : p.familia === "rodillo" ? "otros rodillos" : "otros ciclocomputadores"} <span aria-hidden="true">→</span></Link>
               </div>
             )}
           </dl>
@@ -255,7 +255,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
         )}
         {f.otrasVersiones.length > 0 && (
           <div>
-            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones de este smartwatch</p>
+            <p className="eyebrow bg-surface px-2 py-1 border-t border-border">Otras versiones de este {fam.singular.toLowerCase()}</p>
             <ul className="list-none m-0 px-2 py-1 border-t border-border grid gap-0.5">
               {f.otrasVersiones.map((x) => (
                 <li key={x.id}>
@@ -292,7 +292,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
           </ul>
           <p className="text-small">
             <Link href={camino[camino.length - 1].ruta} className="link">Ver todos los {fam.plural.toLowerCase()}</Link>
-            {p.familia !== "reloj" && (
+            {p.familia !== "reloj" && p.familia !== "rodillo" && (
               <>
                 {" · "}
                 <Link href="/guia" className="link">¿No sabes cuál? Te lo recomendamos</Link>

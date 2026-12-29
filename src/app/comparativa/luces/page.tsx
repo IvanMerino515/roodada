@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { Comparativa } from "@/components/Comparativa";
+import { Comparativa, TiposComparar } from "@/components/Comparativa";
 import { ComparisonSkeleton, ContentEnter } from "@/components/Skeletons";
 import { posicionDe, seleccion } from "@/lib/productos/comparar";
 import { getProductos } from "@/lib/productos/load";
@@ -29,6 +29,7 @@ async function Comparacion({ tipo, slugs }: { tipo?: string; slugs: string[] }) 
   return (
     <div className="wrap pt-4 pb-4 grid grid-cols-[minmax(0,1fr)] gap-2">
       <h1 className="text-display uppercase">Comparar luces</h1>
+      <TiposComparar actual="luces" />
       <nav aria-label="Qué luces comparas" className="flex flex-wrap gap-1">
         {(Object.keys(POSICIONES) as Posicion[]).filter((k) => todos.some((p) => posicionDe(p) === k)).map((k) => (
           <Link key={k} href={rutaLuces(k)} scroll={false} aria-current={k === pos ? "page" : undefined} className={`btn ${k === pos ? "btn-solid" : ""}`}>{POSICIONES[k].plural}</Link>

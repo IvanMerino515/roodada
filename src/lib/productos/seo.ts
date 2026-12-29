@@ -6,6 +6,7 @@ import { AVISO_COMPAT } from "../accesorios/ficha";
 import { FAMILIAS, GRUPOS } from "./familias";
 import { precioTexto } from "./precio";
 import { dias, horasReloj } from "./reloj";
+import { APPS_RODILLO, cambios } from "./rodillo";
 import { autonomiaLuz, cifra, vistazo } from "./specs";
 import type { Producto } from "./tipos";
 
@@ -102,6 +103,15 @@ export function preguntasProducto(p: Producto, extra: { comprobado: string | nul
     if (d) out.push({ q: `¿Cuánto dura la batería del ${n}?`, a: `${d} en modo reloj, según ${p.marca}.${s.has_gps === false ? "" : " Con el GPS en marcha dura bastante menos."}` });
     const multi = s.multiband_gnss ?? s.multiband;
     if (typeof multi === "boolean" && s.has_gps !== false) out.push({ q: `¿El ${n} tiene GPS multibanda?`, a: multi ? "Sí: es más preciso entre edificios altos y en bosques cerrados." : "No, usa GPS de una banda." });
+  }
+  if (p.familia === "rodillo") {
+    const apps = Array.isArray(s.apps) ? s.apps.map((x) => APPS_RODILLO[String(x)] ?? x) : [];
+    if (apps.length) out.push({ q: `¿Con qué apps funciona el ${n}?`, a: `${p.marca} nombra estas: ${apps.join(", ")}.${s.smart === false ? " Leen tus datos, pero no cambian la resistencia." : ""}` });
+    if (s.comes_with === "casete" || s.comes_with === "nada" || s.comes_with === "zwift_cog")
+      out.push({ q: `¿El ${n} trae casete?`, a: s.comes_with === "casete" ? `Sí${s.cassette_included ? `: ${s.cassette_included}` : ""}.` : s.comes_with === "nada" ? "No: hay que comprar aparte uno como el de tu bici." : "No: trae un Zwift Cog, un solo piñón que sirve para casi cualquier cambio. Las marchas se cambian en la app." });
+    const c = cambios(s.drivetrains);
+    if (c && c !== "Cualquiera") out.push({ q: `¿Con qué cambios es compatible el ${n}?`, a: `${c}.` });
+    if (typeof s.needs_power_outlet === "boolean") out.push({ q: `¿Hay que enchufar el ${n}?`, a: s.needs_power_outlet ? "Sí, necesita corriente." : "No, funciona sin enchufe." });
   }
   const agua = p.familia === "reloj" && typeof s.water_rating_atm === "number" ? `${s.water_rating_atm} ATM` : s.water_rating;
   if (typeof agua === "string") out.push({ q: `¿${art(p) === "la" ? "La" : "El"} ${n} es resistente al agua?`, a: `Sí: ${agua}, según ${p.marca}.` });

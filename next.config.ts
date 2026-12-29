@@ -53,7 +53,7 @@ const FILTROS_COMPARADOR = [
 // Lo mismo para los listados de accesorios (filtrosDe en src/lib/productos/filtros.ts)
 const FILTROS_ACCESORIOS = [
   "tipo", "subtipo", "marca", "precioMin", "precioMax", "q", "orden", "pagina", "energia", "autonomia", "lumenes", "freno",
-  "alcance", "navegacion", "pantalla", "esfera",
+  "alcance", "navegacion", "pantalla", "esfera", "cambio", "trae", "app", "precision", "interactivo", "plegable", "resistencia",
 ];
 
 const nextConfig: NextConfig = {

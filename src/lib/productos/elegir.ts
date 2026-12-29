@@ -104,7 +104,8 @@ export function relacion(a: number, b: number): string {
 
 /** Una caja por producto, en el mismo orden. null con menos de dos productos */
 export function cualElegir(ps: Producto[]): Eleccion[] | null {
-  if (ps.length < 2) return null;
+  // Rodillos: sin «Cuál elegir» hasta que Edgar decida qué pesa
+  if (ps.length < 2 || ps[0].familia === "rodillo") return null;
   const luz = ps[0].familia.startsWith("luz-");
   const criterios = CRITERIOS[ps[0].familia === "reloj" || ps[0].familia === "ciclocomputador" ? ps[0].familia : ps[0].specs.position === "delantera" ? "delantera" : "trasera"];
   const filas = comparar(ps).flatMap((g) => g.filas);

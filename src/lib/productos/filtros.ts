@@ -6,9 +6,10 @@ import { energiaDe } from "../accesorios/recomendar";
 import { tieneBloques, type Listado } from "./familias";
 import { MEDIDAS } from "./comparar";
 import { aLaVentaProducto } from "./precio";
+import { APPS_RODILLO, nombreCambio } from "./rodillo";
 import type { Producto } from "./tipos";
 
-type Valor = number | string | null;
+type Valor = number | string | string[] | null;
 type Filtro = {
   label: string;
   /** El dato del producto; null = la marca no lo publica */
@@ -17,6 +18,10 @@ type Filtro = {
 };
 const entre = (label: string, min: number, max = Infinity) => ({ label, vale: (v: number) => v >= min && v <= max });
 const es = (label: string, k: string) => ({ label, vale: (v: string) => v === k });
+/** Datos con varios valores (apps, cambios compatibles) */
+const tiene = (label: string, k: string) => ({ label, vale: (v: string[]) => v.includes(k) });
+const varios = (k: string) => (p: Producto) => { const v = p.specs[k]; return Array.isArray(v) && v.length ? v.map(String) : null; };
+const siNo = (label: string, k: string): Filtro => ({ label, valor: (p) => (p.specs[k] === true ? "si" : p.specs[k] === false ? "no" : null), opciones: { si: es("Sí", "si"), no: es("No", "no") } });
 const desde = (u: string, ...ns: number[]) => Object.fromEntries(ns.map((n) => [String(n), entre(`${n} ${u} o más`, n)]));
 
 const horas = MEDIDAS["Autonomía"];
@@ -48,6 +53,13 @@ const ENERGIA: Filtro = {
 const AUTONOMIA: Filtro = { label: "Autonomía máx.", valor: horas, opciones: desde("h", 5, 10, 20, 40) };
 // `brake_light` solo se apunta cuando la marca dice que la lleva
 const FRENO: Filtro = { label: "Luz de freno", valor: (p) => (p.specs.brake_light === true ? "si" : null), opciones: { si: es("Sí", "si") } };
+const APP: Filtro = { label: "App", valor: varios("apps"), opciones: Object.fromEntries(Object.entries(APPS_RODILLO).map(([k, l]) => [k, tiene(l, k)])) };
+const CAMBIO: Filtro = {
+  label: "Tu cambio",
+  valor: varios("drivetrains"),
+  opciones: Object.fromEntries(["shimano", "sram", "campagnolo"].flatMap((m) => [8, 9, 10, 11, 12, 13].map((v) => `${m}-${v}`)).map((k) => [k, tiene(nombreCambio(k), k)])),
+};
+const PLEGABLE = siNo("Plegable", "foldable");
 /** Filtros propios de un listado, por el nombre que llevan en la dirección. Los tramos de lúmenes, los del ⓘ de la ficha */
 export function filtrosDe(l: Listado): Record<string, Filtro> {
   // El índice, Luces, Ciclocomputadores y Smartwatches juntan productos distintos: solo llevan lo común (y Luces, los lúmenes: Edgar, 28-12-2026)
@@ -71,6 +83,15 @@ export function filtrosDe(l: Listado): Record<string, Filtro> {
         ...(l.seccion?.ruta === "con-gps" ? { navegacion: NAVEGACION } : {}),
         pantalla: { label: "Pantalla", valor: MEDIDAS["Tamaño"], opciones: { compacta: entre("Hasta 2,4″", 0, 2.4), media: entre("De 2,5 a 2,9″", 2.41, 2.99), grande: entre("3″ o más", 3) } },
         autonomia: { ...AUTONOMIA, opciones: desde("h", 20, 30, 40) },
+      };
+    case "rodillo":
+      if (l.seccion?.ruta === "de-rulos") return { plegable: PLEGABLE, resistencia: { label: "Resistencia", valor: (p) => { const r = p.specs.resistance_type; return typeof r !== "string" ? null : r === "sin_resistencia" ? "no" : "si"; }, opciones: { si: es("Con resistencia", "si"), no: es("Sin resistencia", "no") } } };
+      if (l.seccion?.ruta === "de-rueda") return { interactivo: siNo("Interactivo", "smart"), app: APP, plegable: PLEGABLE };
+      return {
+        cambio: CAMBIO,
+        trae: { label: "Trae", valor: (p) => (typeof p.specs.comes_with === "string" ? p.specs.comes_with : null), opciones: { casete: es("Casete", "casete"), zwift_cog: es("Zwift Cog", "zwift_cog"), nada: es("Sin casete", "nada") } },
+        app: APP,
+        precision: { label: "Precisión", valor: MEDIDAS["Precisión"], opciones: { "1": entre("±1 %", 0, 1), "2": entre("±2 % o mejor", 0, 2), "2.5": entre("±2,5 % o mejor", 0, 2.5) } },
       };
     case "reloj":
       return {

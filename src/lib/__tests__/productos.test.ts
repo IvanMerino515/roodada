@@ -4,6 +4,7 @@ import { cualElegir, relacion } from "../productos/elegir";
 import { comparar, horasDeCarga, etiquetaDe, seleccion, seleccionDe } from "../productos/comparar";
 import { familiaDe, listadoDe, migas } from "../productos/familias";
 import { aLaVentaProducto, avisosPrecio, precioDe, precioTexto, type OfertaBruta } from "../productos/precio";
+import { cambios } from "../productos/rodillo";
 import { sistemasPropios } from "../productos/reloj";
 import { alternativas, deLaMarca, hermanos, otrasVersiones } from "../productos/relacionados";
 import { preguntasProducto, productoJsonLd } from "../productos/seo";
@@ -358,6 +359,33 @@ describe("SEO", () => {
       "¿La Knog Blinder es resistente al agua?",
     ]);
     expect(preguntasProducto(producto({ precio: null, origen: "sin_precio" }), { comprobado: null, hermanos: [] })).toEqual([]);
+  });
+});
+
+describe("rodillos", () => {
+  const rodillo = (slug: string, specs: Producto["specs"], p: Partial<Producto> = {}) =>
+    producto({ slug, familia: "rodillo", specs: { trainer_type: "directo", smart: true, ...specs }, ...p });
+  it("junta las velocidades seguidas de cada marca", () => {
+    expect(cambios(["shimano-10", "shimano-8", "shimano-9", "sram-11", "campagnolo-9", "campagnolo-11"]))
+      .toBe("Shimano de 8 a 10 velocidades · SRAM de 11 velocidades · Campagnolo de 9 y 11 velocidades");
+    expect(cambios(["cualquiera"])).toBe("Cualquiera");
+    expect(cambios(undefined)).toBeNull();
+  });
+  it("gana la precisión más baja, y solo entre los del mismo tipo", () => {
+    const g = comparar([rodillo("a", { accuracy_pct: 1, max_power_w: 1800 }), rodillo("b", { accuracy_pct: 2, max_power_w: 2200 }), rodillo("c", { trainer_type: "rodillo_libre", smart: false, max_power_w: 9000 })]);
+    const fila = (l: string) => g.flatMap((x) => x.filas).find((f) => f.label === l)!.celdas;
+    expect(fila("Precisión").map((c) => c.gana)).toEqual([true, false, false]);
+    expect(fila("Precisión")[2].noAplica).toBe("No es interactivo");
+    expect(fila("Potencia máxima").map((c) => c.gana)).toEqual([false, true, false]);
+  });
+  it("las alternativas son del mismo tipo y las otras versiones se enlazan", () => {
+    const a = rodillo("a", {}, { id: 1, modeloId: 1 });
+    const cog = rodillo("cog", {}, { id: 2, modeloId: 1 });
+    const otro = rodillo("otro", {}, { id: 3, modeloId: 3, marcaSlug: "elite" });
+    const rulos = rodillo("rulos", { trainer_type: "rodillo_libre" }, { id: 4, modeloId: 4, marcaSlug: "tacx" });
+    const xs = [a, cog, otro, rulos];
+    expect(alternativas(a, xs).map((x) => x.slug)).toEqual(["otro"]);
+    expect(otrasVersiones(a, xs).map((x) => x.slug)).toEqual(["cog"]);
   });
 });
 

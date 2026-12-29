@@ -13,3 +13,4 @@ export type Posicion = keyof typeof POSICIONES;
 export const rutaLuces = (pos: Posicion) => `/comparativa/luces?tipo=${POSICIONES[pos].ruta}&luces=`;
 export const RUTA_GPS = "/comparativa/ciclocomputadores?gps=";
 export const RUTA_RELOJES = "/comparativa/relojes?relojes=";
+export const RUTA_RODILLOS = "/comparativa/rodillos?rodillos=";

@@ -7,6 +7,7 @@ import type { Accesorio } from "../accesorios/tipos";
 import { FAMILIAS } from "./familias";
 import { explicacionIP, valorIP } from "./ip";
 import { dias, horasReloj, pantalla, pulgadas, RELOJ } from "./reloj";
+import { RODILLO, vistazoRodillo } from "./rodillo";
 import type { Producto } from "./tipos";
 
 type S = Record<string, unknown>;
@@ -144,6 +145,7 @@ const aplicar = (grupos: { titulo: string; filas: Fila[] }[], p: Producto): Apar
 export function apartadosCompletos(p: Producto): Apartado[] {
   if (p.familia === "ciclocomputador") return apartadosAcc(comoAccesorio(p), p.peso, p.discrepancias);
   if (p.familia === "reloj") return rellenar(RELOJ, specsReloj(p), comoAccesorio(p), p.discrepancias);
+  if (p.familia === "rodillo") return rellenar(RODILLO, { ...p.specs, weight_g: p.peso }, comoAccesorio(p), p.discrepancias);
   const pos = posicion(p.specs);
   const fuera = pos === "delantera" ? "Luz de freno" : pos === "trasera" ? "Alcance del haz" : null;
   return aplicar([
@@ -185,6 +187,7 @@ export function vistazo(p: Producto): string[] {
       cifra(p.peso, " g"),
     ].filter((x): x is string => !!x);
   }
+  if (p.familia === "rodillo") return vistazoRodillo(s);
   const auto = autonomiaLuz(s.battery_hours);
   return [
     p.familia === "luz-radar" ? cifra(s.radar_range_m, " m de radar") : null,

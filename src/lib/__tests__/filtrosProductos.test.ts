@@ -50,4 +50,12 @@ describe("filtros de accesorios", () => {
   it("las opciones sin productos no salen", () => {
     expect(opcionesDe(filtrosDe(gps).pantalla, xs).map((o) => o.k)).toEqual(["compacta", "grande"]);
   });
+  it("rodillos: apps y cambios son listas", () => {
+    const l = listadoDe(["rodillos", "transmision-directa"])!;
+    const r = [p(1, "Elite", 1, { apps: ["zwift", "rouvy"], drivetrains: ["sram-12"], accuracy_pct: 1 }), p(2, "Tacx", 2, { apps: ["rouvy"], drivetrains: ["shimano-12"] })];
+    const va = (sp: Record<string, string>) => filtrar(r, leerFiltros(sp, l, r), l).lista.map((x) => x.id);
+    expect(va({ app: "zwift" })).toEqual([1]);
+    expect(va({ app: "rouvy", cambio: "shimano-12" })).toEqual([2]);
+    expect(va({ precision: "2" })).toEqual([1]);
+  });
 });

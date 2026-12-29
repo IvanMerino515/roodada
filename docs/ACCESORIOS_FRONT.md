@@ -97,6 +97,14 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
   en la ficha va como clave propia (`alimentacion`, `availability_note`, `precio_nota_i`…) y sale en «Antes de comprar» o en el ⓘ.
 - `noindex` mientras `is_published = false`; al publicar, la ficha entra sola en el sitemap y se indexa.
 
+## Rodillos (29-12-2026): `/accesorios/rodillos` y `/comparativa/rodillos?rodillos=slug,slug`
+
+- Familia `rodillo` (categoría `entrenamiento-rodillos`), con tres secciones por `trainer_type`: transmisión directa, de rueda y de rulos. Filas y textos de los ⓘ: `src/lib/productos/rodillo.ts`. **App nueva en los datos: añadirla en `APPS_RODILLO`.**
+- Filtros: directa → tu cambio, qué trae, app y precisión; rueda → interactivo, app y plegable; rulos → plegable y resistencia. «Tu cambio» solo cuenta `drivetrains`, no lo que pide otro núcleo (`drivetrains_optional`).
+- Comparador: solo gana uno entre los del mismo tipo. Gana lo menor en precio, peso, precisión y ruido (solo medido a 25 km/h), y lo mayor en potencia, pendiente, peso del ciclista y garantía. **Sin «Cuál elegir»** hasta que Edgar decida qué pesa.
+- La ficha enlaza las otras versiones del modelo (casete / Zwift Cog), y las alternativas son del mismo tipo.
+- **«Compara accesorios dato a dato»** (Edgar, 29-12-2026): la casilla del menú lleva a `/comparativa/accesorios`, donde se elige qué comparar. Los cuatro comparadores llevan arriba los mismos botones (`TiposComparar`).
+
 ## «Cuál elegir» en los tres comparadores (idea de Edgar, 22-12-2026)
 
 - Al final de la tabla, encima de «Tienda»: una caja por producto y, en amarillo, la mejor calidad-precio **entre los elegidos**. Código: `src/lib/productos/elegir.ts`, textos por reglas, sin IA.

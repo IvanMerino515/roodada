@@ -187,12 +187,10 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                 </ul>}
               </div>
             ))}
-            {acc.some((g) => g.path === "/accesorios/luces") && (
-              <Link href="/comparativa/luces" className="bg-surface border border-border p-2 grid gap-0.5 content-start no-underline group">
-                <span className="eyebrow">Comparador de luces</span>
-                <span className="font-display text-h4 uppercase group-hover:underline">Compara luces dato a dato <span aria-hidden="true">→</span></span>
-              </Link>
-            )}
+            <Link href="/comparativa/accesorios" className={`${acc.length >= 4 ? "col-span-full " : ""}bg-surface border border-border p-2 grid gap-0.5 content-start no-underline group`}>
+              <span className="eyebrow">Comparador</span>
+              <span className="font-display text-h4 uppercase group-hover:underline">Compara accesorios dato a dato <span aria-hidden="true">→</span></span>
+            </Link>
           </div>
         </PanelEscritorio>
       )}
@@ -278,9 +276,7 @@ export function MainNav({ menu }: { menu: Menu | null }) {
                         </ul>}
                       </div>
                     ))}
-                    {acc.some((g) => g.path === "/accesorios/luces") && (
-                      <Link href="/comparativa/luces" className="btn mt-1">Compara luces <Icon name="arrow-right" size={18} /></Link>
-                    )}
+                    <Link href="/comparativa/accesorios" className="btn mt-1">Compara accesorios <Icon name="arrow-right" size={18} /></Link>
                   </Desplegable>
                 )}
                 <Desplegable titulo="Marcas">

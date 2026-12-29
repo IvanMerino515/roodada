@@ -14,7 +14,7 @@ import { int } from "@/lib/format";
 import { enListado, FAMILIAS, GRUPOS, listadoDe, menuAccesorios, migas, rutaElegida, rutaListado, RUTAS_LISTADO, tieneBloques, type Listado } from "@/lib/productos/familias";
 import { aDireccion, filtrar, filtrosDe, leerFiltros, opcionesDe, ORDENES, SIN_FILTROS, type FiltrosProducto } from "@/lib/productos/filtros";
 import { getProductos } from "@/lib/productos/load";
-import { RUTA_GPS, RUTA_RELOJES, rutaLuces } from "@/lib/productos/posiciones";
+import { RUTA_GPS, RUTA_RELOJES, RUTA_RODILLOS, rutaLuces } from "@/lib/productos/posiciones";
 import type { Producto } from "@/lib/productos/tipos";
 import { abs, breadcrumbJsonLd } from "@/lib/seo";
 
@@ -31,7 +31,7 @@ const titulo = (l: Listado) =>
 const deRuta = (path: string) => listadoDe(path.split("/").slice(2))!;
 const intro = (l: Listado) =>
   l.clase === "indice"
-    ? "Luces, ciclocomputadores y smartwatches deportivos con los datos oficiales de cada marca y el precio comprobado."
+    ? "Luces, ciclocomputadores, smartwatches deportivos y rodillos con los datos oficiales de cada marca y el precio comprobado."
     : l.clase === "grupo" ? GRUPOS[l.grupo].intro : (l.seccion ?? FAMILIAS[l.familia]).intro;
 export async function generateMetadata({ params }: PageProps<"/accesorios/[[...ruta]]">): Promise<Metadata> {
   const l = listadoDe((await params).ruta ?? []);
@@ -59,7 +59,8 @@ export default async function AccesoriosPage({ params, searchParams }: PageProps
   const comparador = l.clase === "grupo" || (l.clase === "familia" && l.familia.startsWith("luz-"))
     ? rutaLuces(l.clase === "familia" && l.familia !== "luz-delantera" ? "trasera" : "delantera")
     : l.clase === "familia" && l.familia === "ciclocomputador" ? RUTA_GPS
-    : l.clase === "familia" && l.familia === "reloj" ? RUTA_RELOJES : null;
+    : l.clase === "familia" && l.familia === "reloj" ? RUTA_RELOJES
+    : l.clase === "familia" && l.familia === "rodillo" ? RUTA_RODILLOS : null;
   const marcas = new Set(xs.map((p) => p.marcaSlug)).size;
   const camino = l.clase === "familia" ? migas(l.familia).slice(0, l.seccion ? undefined : -1) : l.clase === "grupo" ? [{ nombre: "Accesorios", ruta: "/accesorios" }] : [];
 
@@ -102,7 +103,7 @@ export default async function AccesoriosPage({ params, searchParams }: PageProps
         )}
         {xs.length > 1 && comparador && (
           <p>
-            <Link href={comparador} className="btn">Comparar {comparador === RUTA_GPS ? "ciclocomputadores" : comparador === RUTA_RELOJES ? "smartwatches" : "luces"} <span aria-hidden="true">→</span></Link>
+            <Link href={comparador} className="btn">Comparar {comparador === RUTA_GPS ? "ciclocomputadores" : comparador === RUTA_RELOJES ? "smartwatches" : comparador === RUTA_RODILLOS ? "rodillos" : "luces"} <span aria-hidden="true">→</span></Link>
           </p>
         )}
       </header>

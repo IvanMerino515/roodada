@@ -22,6 +22,7 @@ const FIJAS: Entrada[] = [
   { tipo: "seccion", titulo: "Comparador de luces", sub: "Compara luces dato a dato", href: "/comparativa/luces", texto: "comparador comparar luces focos radar" },
   { tipo: "seccion", titulo: "Comparador de ciclocomputadores", sub: "Compara ciclocomputadores dato a dato", href: "/comparativa/ciclocomputadores", texto: "comparador comparar ciclocomputadores gps cuentakilometros" },
   { tipo: "seccion", titulo: "Comparador de smartwatches", sub: "Compara smartwatches dato a dato", href: "/comparativa/relojes", texto: "comparador comparar smartwatches relojes gps" },
+  { tipo: "seccion", titulo: "Comparador de rodillos", sub: "Compara rodillos dato a dato", href: "/comparativa/rodillos", texto: "comparador comparar rodillos entrenamiento" },
 ];
 
 /** Más formas de llamar a lo mismo, para que «radar» o «cuentakilómetros» lleguen a su sección */
@@ -31,6 +32,7 @@ const SINONIMOS: Partial<Record<string, string>> = {
   "luz-radar": "luz luces radar varia",
   ciclocomputador: "ciclocomputador ciclocomputadores gps cuentakilometros cuenta kilometros edge",
   reloj: "reloj relojes gps smartwatch",
+  rodillo: "rodillo rodillos rulos entrenamiento entrenar en casa indoor smart trainer zwift",
 };
 
 /**
