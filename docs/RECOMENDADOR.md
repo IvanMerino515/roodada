@@ -39,7 +39,7 @@ Cerrada con Edgar el 28-12-2026. `src/lib/recommender/calidad.ts` (nota y explic
 - **Ruedas:** carbono 1, aluminio 0,4. Si la ficha no dice el material, solo cuentan los modelos comprobados en la web (`MODELOS_CARBONO`, `MODELOS_ALUMINIO`); **para añadir uno, comprobarlo antes**.
 - **Suspensión:** gama del modelo por palabras clave (`SUSPENSION`), no recorrido.
 - **Etiquetas (ficha):** «Muy buena compra» 8 o más · «Buena compra» 7–7,9 · «Precio justo» 5,5–6,9 · «Las hay mejor equipadas» menos de 5,5.
-- **«Lo que suma» y «Lo que resta» (ficha):** hasta 3 y 3, frente a las de su grupo que cuestan ±10 %; con menos de 5 parecidas no se enseña. Los datos que faltan no se mencionan.
+- **«Lo que suma» y «Lo que resta» (ficha):** hasta 3 y 3, frente a las de su grupo que cuestan ±10 %; si no llegan a 5, el margen se amplía poco a poco hasta ±30 % (Edgar, 29-12-2026), y si ni así, no se enseña. Las frases cuentan qué llevan las otras en porcentaje («Peso de 18,9 kg: el 80 % de las bicis parecidas pesan más»), nunca «mejor que en 4 de 5», que parecía un puesto. También sale en las fichas con configurador, avisando de que es la nota del precio base. Los datos que faltan no se mencionan.
 - **Tarjetas de la guía:** con un 7 o más, la nota lleva el ejemplo que más le suma (`ejemploNota`: solo si supera al menos a la mitad de las de su precio). Las comparaciones se dicen como «7 de cada 10 bicis de su tipo», no en porcentajes.
 - Sin precio no hay nota. En infantil no se enseña; por dentro usa la fórmula antigua (`quality.ts`, `score_formulas`).
 

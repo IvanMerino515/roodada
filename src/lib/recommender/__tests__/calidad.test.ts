@@ -50,6 +50,7 @@ describe("nota calidad-precio", () => {
     for (const v of e) {
       expect([...v.suma, ...v.resta, v.con].join(" ")).not.toMatch(/undefined|null|NaN|Infinity/);
       expect(Math.max(v.suma.length, v.resta.length)).toBeLessThanOrEqual(3);
+      for (const l of [...v.suma, ...v.resta]) expect(l).toMatch(/: (el [1-9]\d? % de|todas|ninguna de) las bicis parecidas /);
     }
   });
 });
@@ -67,5 +68,16 @@ describe("piezas", () => {
     const t = { ruedas: "", horquilla: "Fox 36 Factory", amortiguador: "Suntour Edge" };
     expect(puntuarPiezas(t, false).suspension).toBe(1);
     expect(puntuarPiezas(t, true).suspension).toBeLessThan(1);
+  });
+
+  it("si no hay 5 a ±10 % de su precio, amplía el margen; más allá de ±30 % no compara", () => {
+    const clave = Object.keys(curvas).find((k) => curvas[k].filas.some((f) => f[0] === road.id))!;
+    const con = (factor: number) => {
+      const filas = Array.from({ length: 5 }, (_, i) => [-1 - i, Math.round(road.priceCents * factor), 0, 0, ...Array(10).fill(0)]) as (typeof curvas)[string]["filas"];
+      return explicarNota(road, { [clave]: { ...curvas[clave], filas } });
+    };
+    expect(con(1.05)).not.toBeNull();
+    expect(con(1.28)).not.toBeNull();
+    expect(con(1.4)).toBeNull();
   });
 });

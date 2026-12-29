@@ -30,6 +30,7 @@ export function PorqueNota({ porque }: { porque: Explicacion | null }) {
   const { suma, resta, con } = porque;
   return (
     <div className="grid gap-1 mt-1 text-small">
+      <p className="m-0 text-text-muted">{con}</p>
       {([["Lo que suma", "+", suma], ["Lo que resta", "−", resta]] as const).map(([titulo, signo, lineas]) =>
         lineas.length ? (
           <div key={titulo}>
@@ -42,7 +43,7 @@ export function PorqueNota({ porque }: { porque: Explicacion | null }) {
           </div>
         ) : null,
       )}
-      <p className="m-0 text-text-muted">{con} Un 6 es lo normal a su precio.</p>
+      <p className="m-0 text-text-muted">Un 6 es lo normal a su precio.</p>
     </div>
   );
 }

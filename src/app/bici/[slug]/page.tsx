@@ -143,6 +143,13 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
   const conf = leido && fx ? leido : null;
 
   // Trozos que comparten la ficha normal y la del configurador
+  const filaNota = tieneNota(bike) && (
+    <SpecRow label={conf ? "Calidad-precio del precio base" : "Calidad-precio"}>
+      <QualityBadge bike={bike} large />
+      {conf && <span className="block text-small mt-0.5">Es la nota de la bici con el precio base. No cambia con las opciones que elijas.</span>}
+      <PorqueNota porque={porque} />
+    </SpecRow>
+  );
   const filaModelo = (
     <SpecRow
       label={conf ? (
@@ -295,6 +302,7 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
                   <span className="block text-small text-text-muted">Elige tus opciones y verás el precio final.</span>
                 </SpecRow>
                 {filasOtras}
+                {filaNota}
               </dl>
               <Opciones
                 tallas={bike.sizes}
@@ -350,12 +358,7 @@ export default async function BikePage({ params, searchParams }: PageProps<"/bic
                   <PriceChecked iso={offer.checkedAt} />
                 </SpecRow>
               )}
-              {tieneNota(bike) && (
-                <SpecRow label="Calidad-precio">
-                  <QualityBadge bike={bike} large />
-                  <PorqueNota porque={porque} />
-                </SpecRow>
-              )}
+              {filaNota}
               <SpecRow label="¿Es para ti?">
                 <Suspense fallback={null}>
                   <SizeFinder sizes={bike.sizes} />

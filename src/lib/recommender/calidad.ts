@@ -32,8 +32,8 @@ export type BiciNota = Pick<Bike, "id" | "category" | "electric" | "specs" | "ti
   pct: Pick<Bike["pct"], "weightAny" | "battery">;
 };
 
-/** Una bici del grupo, en corto: id, precio en céntimos, cambio electrónico (0/1) y el valor de cada parte */
-type Fila = [number, number, number, ...(number | null)[]];
+/** Una bici del grupo, en corto: id, precio en céntimos, cambio electrónico (0/1), ligereza sin rebajar y el valor de cada parte */
+type Fila = [number, number, number, number | null, ...(number | null)[]];
 /** Lo normal a cada precio: a + b·x + c·x², con x = ln(precio en miles de €) */
 export type Curva = { coef: [number, number, number]; filas: Fila[] };
 export type Curvas = Record<string, Curva>;
@@ -46,10 +46,12 @@ export function pesosDe(b: Pick<Bike, "category" | "electric">): Partial<Record<
   return { ...Object.fromEntries(Object.entries(base).map(([k, w]) => [k, (w * (100 - MOTOR)) / 100])), motor: MOTOR };
 }
 
+const ligereza = (b: BiciNota) => (b.pct.weightAny === null ? null : 1 - b.pct.weightAny);
+
 /** Lo que trae en cada parte, de 0 a 1; null = la marca no lo publica */
 export function partesDe(b: BiciNota, piezas: Piezas): Valores {
   const s = b.specs;
-  const ligera = b.pct.weightAny === null ? null : 1 - b.pct.weightAny;
+  const ligera = ligereza(b);
   const motor = [b.pct.battery, s.motorTorqueNm === null ? null : acotar((s.motorTorqueNm - 40) / 45)].filter((v) => v !== null);
   return {
     grupo: b.tier === null ? null : Math.min(1, (b.tier - 1) / 4 + (s.shifting === "electronico" ? 0.1 : 0)),
@@ -110,7 +112,7 @@ export function calcularCurvas(bicis: { bici: BiciNota; piezas: Piezas }[]): Cur
     const v = lista.map((b) => partesDe(b.bici, b.piezas));
     out[k] = {
       coef: ajustar(lista.map((b) => x(b.bici.priceCents)), lista.map((b, i) => equipo(b.bici, v[i]))),
-      filas: lista.map(({ bici }, i) => [bici.id, bici.priceCents, bici.specs.shifting === "electronico" ? 1 : 0, ...PARTES.map((p) => { const n = v[i][p]; return n == null ? null : Math.round(n * 1000) / 1000; })]),
+      filas: lista.map(({ bici }, i) => [bici.id, bici.priceCents, bici.specs.shifting === "electronico" ? 1 : 0, ...[ligereza(bici), ...PARTES.map((p) => v[i][p])].map((n) => (n == null ? null : Math.round(n * 1000) / 1000))] as Fila),
     };
   }
   return out;
@@ -152,7 +154,6 @@ export function etiquetaNota(total: number): string {
 /** El mejor ejemplo de por qué la nota es alta: lo que más suma, si lo superan pocas de las de su precio. Si no, null */
 export function ejemploNota(b: Bike, curvas: Curvas): string | null {
   const cerca = tieneNota(b) ? parecidas(b, curvas) : [];
-  const s = b.specs;
   let mejor: { puntos: number; texto: string } | null = null;
   for (const [k, w] of Object.entries(pesosDe(b)) as [Parte, number][]) {
     if (k === "potenciometro") continue; // ya tiene su propia línea en la tarjeta
@@ -160,21 +161,10 @@ export function ejemploNota(b: Bike, curvas: Curvas): string | null {
     const suyos = valoresDe(cerca, k);
     if (mio == null || suyos.length < MIN_PARECIDAS) continue;
     const puntos = w * (mio - media(suyos));
-    const n = suyos.filter((v) => v < mio - 0.005).length;
-    if (puntos < MIN_PUNTOS || n * 2 < suyos.length || (mejor && mejor.puntos >= puntos)) continue;
-    const de = `${n === suyos.length ? `las ${n}` : `${n} de ${suyos.length}`} bicis de precio parecido`;
-    const texto: Record<Exclude<Parte, "potenciometro">, string> = {
-      grupo: `lleva ${s.groupset}${s.shifting === "electronico" ? " electrónico" : ""}, mejor grupo que ${de}`,
-      cuadro: `cuadro de ${b.frameMaterial}, mejor que el de ${de}`,
-      ruedas: `ruedas de ${mio === 1 ? "carbono" : "aluminio"}, que no llevan ${de}`,
-      peso: `pesa menos que ${de}`,
-      frenos: `mejores frenos que ${de}`,
-      suspension: `mejor suspensión que ${de}`,
-      tija: `trae tija telescópica, y ${de} no`,
-      equipamiento: `${nombre(b, k).replace(/^T/, "t")}; ${de} traen menos`,
-      motor: `mejor motor y batería que ${de}`,
-    };
-    mejor = { puntos, texto: texto[k] };
+    const { peores: n, total } = contar(b, cerca, k);
+    if (puntos < MIN_PUNTOS || n * 2 < total || (mejor && mejor.puntos >= puntos)) continue;
+    const que = nombre(b, k);
+    mejor = { puntos, texto: `${que[0].toLowerCase()}${que.slice(1)} (${lasOtras(b, k, true, parte(n, total, "de precio parecido"))})` };
   }
   return mejor?.texto ?? null;
 }
@@ -184,11 +174,46 @@ export type Explicacion = { suma: string[]; resta: string[]; con: string };
 const MIN_PARECIDAS = 5;
 const MIN_PUNTOS = 1;
 
-/** Las de su grupo que cuestan casi lo mismo (±10 %) */
-const parecidas = (b: Bike, curvas: Curvas): Fila[] =>
-  curvaDe(b, curvas)?.curva.filas.filter((f) => f[0] !== b.id && Math.abs(f[1] / b.priceCents - 1) <= 0.1) ?? [];
-const valoresDe = (filas: Fila[], k: Parte) => filas.map((f) => f[3 + PARTES.indexOf(k)]).filter((v): v is number => v !== null);
+/** Las de su grupo que cuestan casi lo mismo (±10 %); si no llegan a 5, se amplía poco a poco hasta ±30 % (Edgar, 29-12-2026) */
+function parecidas(b: Bike, curvas: Curvas): Fila[] {
+  const otras = curvaDe(b, curvas)?.curva.filas.filter((f) => f[0] !== b.id) ?? [];
+  const a = (margen: number) => otras.filter((f) => Math.abs(f[1] / b.priceCents - 1) <= margen);
+  return a([0.1, 0.15, 0.2, 0.25, 0.3].find((m) => a(m).length >= MIN_PARECIDAS) ?? 0.1);
+}
+const valoresDe = (filas: Fila[], k: Parte) => filas.map((f) => f[4 + PARTES.indexOf(k)]).filter((v): v is number => v !== null);
 const media = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
+
+/** Cuántas de ellas llevan algo peor y algo mejor. El peso se compara tal cual, sin rebajar el estimado */
+function contar(b: Bike, cerca: Fila[], k: Parte) {
+  const mio = k === "peso" ? ligereza(b)! : b.quality.partials[k]!;
+  const suyos = k === "peso" ? cerca.map((f) => f[3]).filter((v): v is number => v !== null) : valoresDe(cerca, k);
+  return { peores: suyos.filter((v) => v < mio - 0.005).length, mejores: suyos.filter((v) => v > mio + 0.005).length, total: suyos.length };
+}
+
+/** «el 80 % de las bicis parecidas»; solo dice «todas» si lo son */
+const parte = (n: number, total: number, cuales: string) =>
+  n === total ? `todas las bicis ${cuales}` : `el ${Math.min(99, Math.max(1, Math.round((100 * n) / total)))} % de las bicis ${cuales}`;
+
+/** Qué llevan las otras: «el 80 % de las bicis parecidas pesan más». Siempre hablan ellas y en %, para que no parezca un puesto (Edgar, 29-12-2026) */
+function lasOtras(b: Bike, k: Parte, peores: boolean, quienes: string): string {
+  const mio = b.quality.partials[k]!;
+  const gama = peores ? "inferior" : "superior";
+  const que: Record<Parte, string> = {
+    grupo: `llevan uno ${gama}`,
+    cuadro: peores ? (mio === 1 ? "no lo llevan" : "lo llevan de acero") : `lo llevan de carbono${mio < 0.5 ? ", titanio o aluminio" : " o titanio"}`,
+    ruedas: `las llevan de ${peores ? "aluminio" : "carbono"}`,
+    peso: `pesan ${peores ? "más" : "menos"}`,
+    frenos: peores && mio === 1 ? "no los llevan" : `los llevan ${peores ? "peores" : "mejores"}`,
+    potenciometro: `${peores ? "no " : ""}lo traen`,
+    suspension: `la llevan de gama ${gama}`,
+    tija: `${peores ? "no " : ""}la traen`,
+    equipamiento: peores ? "traen menos" : mio === 0 ? "sí traen algo de eso" : "traen más",
+    motor: `llevan ${peores ? "peor" : "mejor"} conjunto de motor y batería`,
+  };
+  // «Todas no lo llevan» se dice «ninguna lo lleva»
+  if (quienes.startsWith("todas") && que[k].startsWith("no ")) return `${quienes.replace("todas", "ninguna de")} ${que[k].slice(3).replace(/n$/, "")}`;
+  return `${quienes} ${que[k]}`;
+}
 
 const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : xs[0]);
 
@@ -202,16 +227,16 @@ function nombre(b: Bike, k: Parte): string {
     case "cuadro": return `Cuadro de ${b.frameMaterial}`;
     case "ruedas": return `Ruedas de ${b.quality.partials.ruedas === 1 ? "carbono" : "aluminio"}`;
     case "peso": return `Peso de ${((g ?? 0) / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} kg${b.weightG === null ? " (estimado)" : ""}`;
-    case "frenos": return s.brakes === "disco_hidraulico" ? "Frenos de disco hidráulicos" : s.brakes === "llanta" ? "Frenos de llanta" : "Frenos";
+    case "frenos": return s.brakes === "disco_hidraulico" ? "Frenos de disco hidráulicos" : s.brakes === "disco_mecanico" ? "Frenos de disco mecánicos" : s.brakes === "llanta" ? "Frenos de llanta" : "Frenos";
     case "potenciometro": return s.powerMeter ? "Potenciómetro de serie" : "Sin potenciómetro";
     case "suspension": return "Suspensión";
     case "tija": return s.dropperPost ? "Tija telescópica" : "Sin tija telescópica";
     case "equipamiento": return kit.length ? `Trae ${lista(kit)}` : "Sin luces, guardabarros ni portabultos";
-    case "motor": return ["Motor", s.motorTorqueNm && `de ${s.motorTorqueNm} Nm`, s.batteryWh && `con batería de ${s.batteryWh} Wh`].filter(Boolean).join(" ");
+    case "motor": return !s.motorTorqueNm && s.batteryWh ? `Batería de ${s.batteryWh} Wh` : ["Motor", s.motorTorqueNm && `de ${s.motorTorqueNm} Nm`, s.batteryWh && `con batería de ${s.batteryWh} Wh`].filter(Boolean).join(" ");
   }
 }
 
-/** Lo que suma y lo que resta frente a las de su grupo que cuestan casi lo mismo (±10 %). null si hay muy pocas */
+/** Lo que suma y lo que resta frente a las de su grupo que cuestan casi lo mismo (parecidas). null si hay muy pocas */
 export function explicarNota(b: Bike, curvas: Curvas): Explicacion | null {
   const g = tieneNota(b) ? curvaDe(b, curvas) : null;
   if (!g) return null;
@@ -226,14 +251,14 @@ export function explicarNota(b: Bike, curvas: Curvas): Explicacion | null {
     if (Math.abs(puntos) < MIN_PUNTOS) continue;
     const electronicas = cerca.filter((f) => f[2] === 1).length;
     if (k === "grupo" && puntos < 0 && b.specs.shifting === "mecanico" && electronicas >= cerca.length / 3) {
-      lineas.push({ puntos, texto: `Cambio mecánico: ${electronicas} de ${cerca.length} parecidas lo llevan electrónico` });
+      lineas.push({ puntos, texto: `Cambio mecánico: ${parte(electronicas, cerca.length, "parecidas")} lo llevan electrónico` });
       continue;
     }
-    const n = suyos.filter((v) => (puntos > 0 ? v < mio - 0.005 : v > mio + 0.005)).length;
-    if (!n) continue;
-    const sin = puntos < 0 && mio === 0 && (k === "potenciometro" || k === "tija");
-    const cuantas = `${n} de ${suyos.length} parecidas`;
-    lineas.push({ puntos, texto: `${nombre(b, k)}: ${sin ? `${cuantas} ${n === 1 ? "lo trae" : "lo traen"}` : puntos > 0 ? `mejor que en ${cuantas}` : `${cuantas} ${n === 1 ? "va" : "van"} mejor en esto`}` });
+    const { peores, mejores, total } = contar(b, cerca, k);
+    const n = puntos > 0 ? peores : mejores;
+    // Si hay más en el otro sentido, la frase diría lo contrario de lo que suma o resta
+    if (!n || n < (puntos > 0 ? mejores : peores)) continue;
+    lineas.push({ puntos, texto: `${nombre(b, k)}: ${lasOtras(b, k, puntos > 0, parte(n, total, "parecidas"))}` });
   }
   lineas.sort((p, q) => Math.abs(q.puntos) - Math.abs(p.puntos));
   const de = (signo: 1 | -1) => lineas.filter((l) => l.puntos * signo > 0).slice(0, 3).map((l) => l.texto);
@@ -245,6 +270,6 @@ export function explicarNota(b: Bike, curvas: Curvas): Explicacion | null {
   return {
     suma: de(1),
     resta: de(-1),
-    con: `Comparada con ${cerca.length} bicis de su tipo${tipo ? ` (${tipo})` : ""}, de ${eur(Math.min(...cerca.map((f) => f[1])))} a ${eur(Math.max(...cerca.map((f) => f[1])))}.`,
+    con: `Comparada con las ${cerca.length} bicis parecidas de nuestra base de datos: de su tipo${tipo ? ` (${tipo})` : ""} y de ${eur(Math.min(...cerca.map((f) => f[1])))} a ${eur(Math.max(...cerca.map((f) => f[1])))}.`,
   };
 }
