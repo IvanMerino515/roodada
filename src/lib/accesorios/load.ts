@@ -7,7 +7,7 @@ import { comoAccesorio } from "../productos/specs";
 import { specsGuia } from "./recomendar";
 import type { Accesorio, TipoAcc } from "./tipos";
 
-const TIPO: Partial<Record<Familia, TipoAcc>> = { ciclocomputador: "gps", "luz-delantera": "delantera", "luz-trasera": "trasera", "luz-radar": "radar" };
+const TIPO: Partial<Record<Familia, TipoAcc>> = { ciclocomputador: "gps", "luz-delantera": "delantera", "luz-trasera": "trasera", "luz-radar": "radar", rodillo: "rodillo" };
 
 /**
  * Lo que recomienda la guía de accesorios. Sale de getProductos (mismo precio y mismas reglas que la ficha y los listados), sin

@@ -93,3 +93,43 @@ describe("guía de accesorios: resultado en tres", () => {
     expect(o.slice(1).every((x) => x.motivo === null)).toBe(true);
   });
 });
+
+describe("guía de accesorios: rodillos", () => {
+  const todoCambio = [8, 9, 10, 11, 12].flatMap((v) => [`shimano-${v}`, `sram-${v}`]);
+  const directo = { trainer_type: "directo", smart: true, comes_with: "nada", accuracy_pct: 1, max_power_w: 2200, max_grade_pct: 20, axles: ["qr_130", "12x142"], drivetrains: todoCambio, apps: ["zwift"], foldable: true, needs_power_outlet: true };
+  const rueda = { trainer_type: "rueda", smart: false, comes_with: "no_necesita", max_power_w: 600, axles: ["qr_130"], drivetrains: ["cualquiera"], foldable: true };
+  const rulos = { trainer_type: "rodillo_libre", smart: false, comes_with: "no_necesita", axles: ["cualquiera"], drivetrains: ["cualquiera"], foldable: true, resistance_type: "sin_resistencia" };
+  const r: RespuestasAcc = { tipos: ["rodillo"], roodador: "curioso", uso: "apps", cambio: "11", eje: "12x142", casete: "no" };
+  const van = (xs: Accesorio[], p: Partial<RespuestasAcc> = {}) => recomendar(xs, { ...r, ...p }).map((o) => o.items[0].a);
+
+  it("se busca solo y pregunta por la bici solo si hace falta", () => {
+    expect(alternar(["gps", "radar"], "rodillo")).toEqual(["rodillo"]);
+    expect(alternar(["rodillo"], "gps")).toEqual(["gps"]);
+    expect(pasos(r)).toEqual(["tipos", "roodador", "uso", "cambio", "eje", "casete", "presupuesto"]);
+    expect(pasos({ ...r, uso: "equilibrio" })).toEqual(["tipos", "roodador", "uso", "presupuesto"]);
+  });
+  it("cada uso, su tipo de rodillo; nunca uno que no admite el eje o el cambio", () => {
+    const [d, w, l] = [acc("rodillo", 500, directo), acc("rodillo", 150, rueda), acc("rodillo", 250, rulos)];
+    expect(van([d, w, l])).toEqual([d]);
+    expect(van([d, w, l], { uso: "casa", eje: "qr" })).toEqual([w]);
+    expect(van([d, w, l], { uso: "casa" })).toEqual([]);
+    expect(van([d, w, l], { uso: "equilibrio" })).toEqual([l]);
+    expect(van([d], { eje: "12x148" })).toEqual([]);
+    expect(van([d], { cambio: "sram-13" })).toEqual([]);
+    expect(van([d], { cambio: "campagnolo" })).toEqual([]);
+  });
+  it("sin casete de sobra gana el que trae uno que le vale, y al que no, se le avisa", () => {
+    const nada = acc("rodillo", 500, directo);
+    const once = acc("rodillo", 500, { ...directo, comes_with: "casete", cassette_speeds: 11 });
+    expect(van([nada, once])[0]).toBe(once);
+    const doce = recomendar([once], { ...r, cambio: "shimano-12" })[0];
+    expect(doce.aviso).toContain("sumarle un casete");
+    expect(recomendar([nada], { ...r, casete: "si" })[0].aviso).toBeNull();
+    // SRAM de 12: su casete puede no entrar en el núcleo que trae, aunque lo tenga; con Zwift Cog da igual
+    const cog = acc("rodillo", 500, { ...directo, comes_with: "zwift_cog" });
+    const sram = recomendar([nada, cog], { ...r, cambio: "sram-12", casete: "si" });
+    expect(sram.map((o) => o.items[0].a)).toEqual([cog, nada]);
+    expect(sram[1].aviso).toContain("otro núcleo");
+    expect(recomendar([acc("rodillo", 500, { ...directo, comes_with: undefined })], r)[0].aviso).toContain("no deja claro");
+  });
+});

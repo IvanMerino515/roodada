@@ -9,11 +9,12 @@ import { vistazo } from "@/lib/accesorios/ficha";
 import { eurExacto } from "@/lib/format";
 import type { Accesorio, TipoAcc } from "@/lib/accesorios/tipos";
 import {
-  DONDES, ENERGIAS, LLEVAS, PANTALLAS, PIDE, RATOS, ROODADORES, SALIDAS, TIPOS, alternar, pasos, quedan, recomendar, tramos,
+  CAMBIOS, CASETES, DONDES, EJES, ENERGIAS, LLEVAS, PANTALLAS, PIDE, RATOS, ROODADORES, SALIDAS, TIPOS, USOS, alternar, pasos, quedan, recomendar, tramos,
   type Opcion, type Papel, type Paso, type RespuestasAcc,
 } from "@/lib/accesorios/recomendar";
-import { RUTA_GPS, rutaLuces } from "@/lib/productos/posiciones";
+import { RUTA_GPS, RUTA_RODILLOS, rutaLuces } from "@/lib/productos/posiciones";
 import { precioTexto } from "@/lib/productos/precio";
+import { vistazoRodillo } from "@/lib/productos/rodillo";
 
 const TITULOS: Record<Paso, string> = {
   tipos: "¿Qué necesitas?",
@@ -25,6 +26,10 @@ const TITULOS: Record<Paso, string> = {
   energia: "¿De dónde saca la luz la energía?",
   llevas: "¿Qué llevas ya en el manillar?",
   salidas: "¿Cuánto duran tus salidas?",
+  uso: "¿Para qué quieres el rodillo?",
+  cambio: "¿Qué cambio lleva tu bici?",
+  eje: "¿Cómo se sujeta tu rueda trasera?",
+  casete: "¿Tienes un casete de sobra?",
   presupuesto: "¿Cuánto quieres gastar?",
 };
 /** Preguntas de una sola respuesta: sus opciones y el aviso de encima */
@@ -37,6 +42,10 @@ const OPCIONES: Partial<Record<Paso, { opciones: Record<string, { label: string;
   energia: { opciones: ENERGIAS, nota: "Si no lo tienes claro, elige la primera." },
   llevas: { opciones: Object.fromEntries(Object.entries(LLEVAS).map(([k, label]) => [k, { label }])), nota: "El radar avisa en esa pantalla: si puede ser, te lo buscamos de la misma marca." },
   salidas: { opciones: SALIDAS, nota: "El radar va encendido toda la salida: la batería tiene que aguantar." },
+  uso: { opciones: USOS },
+  cambio: { opciones: CAMBIOS, nota: "Suele estar escrito en el desviador trasero. Si no, cuenta los piñones de la rueda de atrás." },
+  eje: { opciones: EJES, nota: "Para no recomendarte uno en el que no puedas montar la bici." },
+  casete: { opciones: CASETES, nota: "El casete son los piñones de la rueda trasera. En muchos rodillos hace falta uno aparte." },
 };
 const PAPELES: Record<Papel, { titulo: string; texto: string }> = {
   completo: { titulo: "El más completo", texto: "Cumple lo que necesitas y tira a lo mejor de tu presupuesto." },
@@ -44,7 +53,7 @@ const PAPELES: Record<Papel, { titulo: string; texto: string }> = {
   listo: { titulo: "El listo", texto: "Cumple al menos el 80 % de lo que cumple el primero y cuesta bastante menos. No siempre lo más caro es lo mejor." },
   otra: { titulo: "Otra opción", texto: "También encaja con lo que has pedido." },
 };
-const COMPARAR: Record<TipoAcc, string> = { gps: RUTA_GPS, delantera: rutaLuces("delantera"), trasera: rutaLuces("trasera"), radar: rutaLuces("trasera") };
+const COMPARAR: Record<TipoAcc, string> = { gps: RUTA_GPS, delantera: rutaLuces("delantera"), trasera: rutaLuces("trasera"), radar: rutaLuces("trasera"), rodillo: RUTA_RODILLOS };
 const pad = (i: number) => String(i).padStart(2, "0");
 
 /**
@@ -128,11 +137,11 @@ export function GuiaAccesorios({ productos }: { productos: Accesorio[] }) {
 
         {paso === "tipos" && (
           <Filas nota="Puedes marcar varias: te enseñamos conjuntos con una de cada, dentro de tu presupuesto. La trasera, con radar o sin él.">
-            {(Object.keys(TIPOS) as TipoAcc[]).map((t, k) => (
-              <Fila key={t} n={k + 1} sel={r.tipos.includes(t)} titulo={TIPOS[t].label} hint={TIPOS[t].hint}
-                onClick={() => set({ tipos: alternar(r.tipos, t) })} />
-            ))}
-            <Fila n={5} sel={false} titulo="Rodillo" hint="Pronto" disabled onClick={() => {}} />
+            {(Object.keys(TIPOS) as TipoAcc[]).map((t, k) => {
+              // Sin productos publicados (hoy, los rodillos en producción): «Pronto»
+              const hay = productos.some((p) => p.tipo === t);
+              return <Fila key={t} n={k + 1} sel={r.tipos.includes(t)} titulo={TIPOS[t].label} hint={hay ? TIPOS[t].hint : "Pronto"} disabled={!hay} onClick={() => set({ tipos: alternar(r.tipos, t) })} />;
+            })}
           </Filas>
         )}
         {una && (
@@ -176,6 +185,7 @@ function resumen(r: RespuestasAcc) {
   const p = r.presupuesto ? `hasta ${r.presupuesto.toLocaleString("es-ES", { useGrouping: "always" })} €` : "sin límite de precio";
   return [
     r.tipos.map((x) => TIPOS[x].label.toLowerCase()).join(" + "), r.roodador && ROODADORES[r.roodador].label, r.pide && PIDE[r.pide].label.toLowerCase(), r.donde && DONDES[r.donde].label.toLowerCase(),
+    r.uso && USOS[r.uso].label.replace(/^./, (x) => x.toLowerCase()), r.cambio && r.cambio !== "nose" && CAMBIOS[r.cambio].label, r.eje && r.eje !== "nose" && EJES[r.eje].label.toLowerCase(),
     r.energia === "dinamo" ? "con dinamo" : r.energia === "e-bike" ? "para e-bike" : null, r.llevas && r.llevas !== "nada" ? `llevas ${LLEVAS[r.llevas].replace(/^(Solo|Otra)/, (x) => x.toLowerCase())}` : null, p,
   ].filter(Boolean).join(" · ");
 }
@@ -213,7 +223,7 @@ function Propuesta({ o, n }: { o: Opcion; n: number }) {
                 <span className="block eyebrow normal-case">{a.marca}</span>
                 <Link href={`/accesorio/${a.slug}`} className="no-underline hover:underline">{a.nombre}</Link>
               </h3>
-              <p className="text-small">{vistazo(a, a.peso).join(" · ")}</p>
+              <p className="text-small">{(a.tipo === "rodillo" ? vistazoRodillo(a.specs) : vistazo(a, a.peso)).join(" · ")}</p>
               {varios && <p className="font-display text-h4 num">{precioTexto(a)}</p>}
             </div>
           ))}

@@ -66,7 +66,7 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
 
 ## Guía de accesorios (`/guia` → Accesorios; reglas de Edgar del 22-12-2026)
 
-- Qué recomienda: ciclocomputador, luz delantera, trasera y trasera con radar (las dos traseras se excluyen). «Rodillo», en «Pronto». Relojes, no.
+- Qué recomienda: ciclocomputador, luz delantera, trasera y trasera con radar (las dos traseras se excluyen). Rodillo (29-12-2026): se busca solo, y sale «Pronto» mientras no haya ninguno publicado. Relojes, no.
 - Código: `src/lib/accesorios/recomendar.ts` (preguntas, pesos y resultado), `src/components/GuiaAccesorios.tsx` y pruebas en `guiaAccesorios.test.ts`.
 - **Preguntas según el Roodador** (los 4 de bicis). GPS: «¿Qué le pides?» solo a novato y curioso (avanzado y experto quieren mapas: no se pregunta), pantalla y presupuesto. Luz: por dónde vas, energía, cuánto rato (al novato no) y presupuesto. Radar: qué llevas en el manillar (si no busca también GPS), cuánto duran las salidas y presupuesto. Solo salen presupuestos que dan algún resultado.
 - **Resultado en tres**, siempre dentro del presupuesto: el más completo; el equilibrado, más barato y, si cabe, con otro producto (GPS + radar, delantera + trasera, radar + delantera); el listo, con el 80 % o más de lo que cumple el primero y claramente más barato. Dice qué se pierde. Como mucho dos de la misma marca. El experto tira a lo caro y, en GPS, a `tier_interno = avanzado`. Para velocidad, km o cadencia, a igualdad gana el más barato.
@@ -103,6 +103,7 @@ Movido a `docs/LUCES_FRONT.md` (7 dic 2026).
 - Filtros: directa → tu cambio, qué trae, app y precisión; rueda → interactivo, app y plegable; rulos → plegable y resistencia. «Tu cambio» solo cuenta `drivetrains`, no lo que pide otro núcleo (`drivetrains_optional`).
 - Comparador: solo gana uno entre los del mismo tipo. Gana lo menor en precio, peso, precisión y ruido (solo medido a 25 km/h), y lo mayor en potencia, pendiente, peso del ciclista y garantía. **Sin «Cuál elegir»** hasta que Edgar decida qué pesa.
 - La ficha enlaza las otras versiones del modelo (casete / Zwift Cog), y las alternativas son del mismo tipo.
+- **En la guía (29-12-2026):** Roodador, para qué (apps / casa / equilibrio), cambio, eje, casete de sobra (solo con apps) y presupuesto. Apps → interactivos directos o de rueda; casa → los no interactivos; equilibrio → rulos. Cambio y eje descartan (`drivetrains`, `axles`); «No lo sé» no descarta, pero avisa. Avisos: falta casete, Zwift Cog (marchas en la app), Shimano 12 de montaña, SRAM 12/13 con casete XD/XDR (otro núcleo) y apps sin publicar. **Pesos de Claude, sin afinar** (`necesidadesRodillo` en `accesorios/recomendar.ts`): Edgar los corrige viendo productos.
 - **«Compara accesorios dato a dato»** (Edgar, 29-12-2026): la casilla del menú lleva a `/comparativa/accesorios`, donde se elige qué comparar. Los cuatro comparadores llevan arriba los mismos botones (`TiposComparar`).
 
 ## «Cuál elegir» en los tres comparadores (idea de Edgar, 22-12-2026)

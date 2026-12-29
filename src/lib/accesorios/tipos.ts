@@ -1,7 +1,7 @@
 // Recomendador de accesorios (3-12-2026): tipos compartidos entre el servidor (load.ts), la lógica (recomendar.ts) y la guía.
 
 /** delantera y trasera: luces sin radar */
-export type TipoAcc = "gps" | "delantera" | "trasera" | "radar";
+export type TipoAcc = "gps" | "delantera" | "trasera" | "radar" | "rodillo";
 
 export type Accesorio = {
   id: number;

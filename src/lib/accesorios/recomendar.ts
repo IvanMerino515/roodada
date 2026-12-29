@@ -12,6 +12,11 @@ export type Pantalla = "compacta" | "grande" | "igual";
 export type Donde = "ciudad" | "carretera" | "caminos" | "dia";
 export type Rato = "corto" | "medio" | "largo";
 export type Llevas = "garmin" | "wahoo" | "hammerhead" | "bryton" | "igpsport" | "coospo" | "magene" | "sigma" | "otro" | "movil" | "nada";
+/** Rodillos: para qué, qué cambio y qué eje lleva su bici, y si tiene un casete para dejarlo puesto */
+export type Uso = "apps" | "casa" | "equilibrio";
+export type Cambio = "8" | "9" | "10" | "11" | "shimano-12" | "sram-12" | "sram-13" | "campagnolo" | "nose";
+export type Eje = "qr" | "12x142" | "12x148" | "nose";
+export type Casete = "si" | "no";
 /** De dónde saca la energía la luz (misma palabra que specs.alimentacion) */
 export type Energia = "bateria" | "e-bike" | "dinamo";
 
@@ -26,6 +31,10 @@ export type RespuestasAcc = {
   llevas?: Llevas;
   /** Cuánto duran sus salidas (radar: va encendido todo el rato) */
   salidas?: Rato;
+  uso?: Uso;
+  cambio?: Cambio;
+  eje?: Eje;
+  casete?: Casete;
   presupuesto?: number | null; // € (null = sin límite)
 };
 
@@ -58,16 +67,38 @@ export const LLEVAS: Record<Llevas, string> = {
   garmin: "Garmin", wahoo: "Wahoo", hammerhead: "Hammerhead", bryton: "Bryton", igpsport: "iGPSport", coospo: "Coospo", magene: "Magene", sigma: "Sigma",
   otro: "Otra marca", movil: "Solo el móvil", nada: "Nada todavía",
 };
+export const USOS: Textos<Uso> = {
+  apps: { label: "Entrenar con apps como Zwift", hint: "Interactivo: si en la pantalla hay una cuesta, el rodillo se endurece solo." },
+  casa: { label: "Rodar en casa, sin apps", hint: "Sencillo: la resistencia no la mueve ninguna app." },
+  equilibrio: { label: "Calentar y mejorar el pedaleo", hint: "Rulos: la bici va suelta encima y tienes que mantener el equilibrio." },
+};
+export const CAMBIOS: Textos<Cambio> = {
+  "8": { label: "Shimano o SRAM de 8 velocidades" }, "9": { label: "Shimano o SRAM de 9 velocidades" }, "10": { label: "Shimano o SRAM de 10 velocidades" },
+  "11": { label: "Shimano o SRAM de 11 velocidades" }, "shimano-12": { label: "Shimano de 12 velocidades" }, "sram-12": { label: "SRAM de 12 velocidades" },
+  "sram-13": { label: "SRAM de 13 velocidades" }, campagnolo: { label: "Campagnolo", hint: "De 9 a 12 velocidades." }, nose: { label: "No lo sé" },
+};
+export const EJES: Textos<Eje> = {
+  qr: { label: "Cierre rápido", hint: "Una palanca fina. Lo normal con frenos de llanta y en bicis de hace años." },
+  "12x142": { label: "Eje pasante de 142 mm", hint: "Un eje grueso que se atornilla. Lo normal en carretera y gravel con frenos de disco." },
+  "12x148": { label: "Eje pasante de 148 mm (Boost)", hint: "Lo normal en las bicis de montaña modernas." },
+  nose: { label: "No lo sé" },
+};
+export const CASETES: Textos<Casete> = {
+  si: { label: "Sí, tengo uno", hint: "Se queda puesto en el rodillo. Tiene que ser como el de tu bici." },
+  no: { label: "No, o no lo sé", hint: "Buscamos primero los que ya traen uno que te vale o que no lo necesitan." },
+};
 export const TIPOS: Record<TipoAcc, { label: string; hint: string }> = {
   gps: { label: "Ciclocomputador", hint: "GPS para el manillar: datos, rutas y navegación." },
   delantera: { label: "Luz delantera", hint: "Para ver el camino y que te vean de frente." },
   trasera: { label: "Luz trasera", hint: "Para que te vean por detrás. Sin radar." },
   radar: { label: "Luz trasera con radar", hint: "Además de alumbrar, avisa de los coches que vienen por detrás." },
+  rodillo: { label: "Rodillo", hint: "Para entrenar en casa con tu bici. Se busca solo." },
 };
 
-/** Marcar o desmarcar un tipo. La trasera con y sin radar se excluyen: solo se lleva una */
+/** Marcar o desmarcar un tipo. La trasera con y sin radar se excluyen: solo se lleva una. El rodillo va solo: no comparte uso ni presupuesto con lo demás */
 export function alternar(tipos: TipoAcc[], t: TipoAcc): TipoAcc[] {
   if (tipos.includes(t)) return tipos.filter((x) => x !== t);
+  if (t === "rodillo" || tipos.includes("rodillo")) return [t];
   const otra = t === "radar" ? "trasera" : t === "trasera" ? "radar" : null;
   const nuevos = [...tipos.filter((x) => x !== otra), t];
   return (Object.keys(TIPOS) as TipoAcc[]).filter((x) => nuevos.includes(x)); // siempre en el mismo orden
@@ -76,12 +107,18 @@ export function alternar(tipos: TipoAcc[], t: TipoAcc): TipoAcc[] {
 const experimentado = (r: RespuestasAcc) => r.roodador === "avanzado" || r.roodador === "experto";
 const luzNormal = (tipos: TipoAcc[]) => tipos.includes("delantera") || tipos.includes("trasera");
 
-export type Paso = "tipos" | "roodador" | "pide" | "pantalla" | "donde" | "rato" | "energia" | "llevas" | "salidas" | "presupuesto";
+export type Paso = "tipos" | "roodador" | "pide" | "pantalla" | "donde" | "rato" | "energia" | "llevas" | "salidas" | "uso" | "cambio" | "eje" | "casete" | "presupuesto";
 
 /** Pocas preguntas y solo las que cambian el resultado. Avanzado y experto quieren mapas: no se les pregunta (Edgar, 22-12) */
 export function pasos(r: RespuestasAcc): Paso[] {
   const [gps, radar, luz] = [r.tipos.includes("gps"), r.tipos.includes("radar"), luzNormal(r.tipos)];
   const p: Paso[] = ["tipos", "roodador"];
+  if (r.tipos.includes("rodillo")) {
+    p.push("uso");
+    // Los rulos valen para cualquier bici. El casete solo se pregunta con apps: sin ellas casi todos son de rueda y no lo usan
+    if (r.uso && r.uso !== "equilibrio") p.push("cambio", "eje");
+    if (r.uso === "apps") p.push("casete");
+  }
   if (gps) { if (!experimentado(r)) p.push("pide"); p.push("pantalla"); }
   if (luz) p.push("donde", "energia");
   // Al novato se le suponen salidas cortas. Con GPS o radar ya hay bastantes preguntas
@@ -159,6 +196,73 @@ const agua = (v: unknown) => {
   return /lluvia/i.test(v) ? 0.25 : /1 m\b/.test(v) ? 1 : null;
 };
 
+// ── Rodillos (29-12-2026) ──
+const directo = (s: S) => s.trainer_type === "directo";
+const incluye = (v: unknown, ...ks: string[]) => Array.isArray(v) && (v.includes("cualquiera") || ks.some((k) => v.includes(k)));
+/** ¿Sirve para el cambio de su bici? «8» a «11»: Shimano y SRAM comparten núcleo en todos los que tenemos */
+const valeCambio = (s: S, c: Cambio | undefined) =>
+  !c || c === "nose" || (c === "campagnolo" ? ["9", "10", "11", "12"].every((v) => incluye(s.drivetrains, `campagnolo-${v}`)) : incluye(s.drivetrains, c.includes("-") ? c : `shimano-${c}`));
+const valeEje = (s: S, e: Eje | undefined) => !e || e === "nose" || incluye(s.axles, ...(e === "qr" ? ["qr_130", "qr_135"] : [e]));
+/** Los casetes SRAM XD y XDR no entran en el núcleo que traen: hace falta otro, aparte. Con Zwift Cog da igual */
+const otroNucleo = (s: S, c: Cambio | undefined) => directo(s) && s.comes_with !== "zwift_cog" && (c === "sram-12" || c === "sram-13");
+/** Con qué monta la bici sin comprar nada más: 1 = listo, 0 = falta el casete, null = la marca no lo dice */
+function caseteListo(s: S, c: Cambio | undefined): number | null {
+  if (!directo(s) || s.comes_with === "zwift_cog") return 1;
+  if (s.comes_with === "nada" || otroNucleo(s, c)) return 0;
+  if (s.comes_with !== "casete") return null;
+  if (!c || c === "nose") return 1;
+  const v = n(s.cassette_speeds);
+  // Los casetes que traen son para Shimano o SRAM; un Campagnolo de 11 usa otro
+  return v === null ? null : c !== "campagnolo" && Number(c.split("-").at(-1)) === v ? 1 : 0;
+}
+const faltaCasete = (s: S, c: Cambio | undefined) => otroNucleo(s, c) ? "tu cambio SRAM puede necesitar otro núcleo, que se vende aparte" : (s.comes_with === "casete" ? `el casete que trae es de ${s.cassette_speeds} velocidades: necesitas otro` : "sin casete: se compra aparte");
+const PLEGABLE = (peso: number) => tiene(peso, (s) => s.foldable, "patas o cuerpo plegable");
+function necesidadesRodillo(r: RespuestasAcc): Rasgo[] {
+  const nivel = r.roodador ?? "curioso";
+  const POTENCIA = (peso: number, tope: number) => cifra("la potencia máxima", peso, (a) => n(a.specs.max_power_w), tope, (x) => `frena hasta ${x.toLocaleString("es-ES", { useGrouping: "always" })} W`, (x) => `menos resistencia (${x.toLocaleString("es-ES", { useGrouping: "always" })} W)`);
+  const DIRECTO = (peso: number): Rasgo => ({ peso, f: (a) => (directo(a.specs) ? 1 : 0), si: () => "transmisión directa (no gasta neumático)", no: () => "la rueda trasera va apoyada: gasta neumático" });
+  const LIGERO = (peso: number, bueno: number): Rasgo => ({ dato: "el peso", peso, f: (a) => (a.peso ? Math.min(1, bueno / a.peso) : null), si: (a) => `pesa ${coma(Math.round(a.peso! / 100) / 10)} kg`, no: (a) => `pesa más (${coma(Math.round(a.peso! / 100) / 10)} kg)` });
+  if (r.uso === "equilibrio") return [
+    { peso: 1.5, f: (a) => (typeof a.specs.resistance_type === "string" ? (a.specs.resistance_type === "sin_resistencia" ? 0 : 1) : null), si: () => "con resistencia añadida, para apretar más", no: () => "sin resistencia añadida" },
+    PLEGABLE(1.5), LIGERO(1, 6000),
+  ];
+  if (r.uso === "casa") return [
+    POTENCIA(2.5, { novato: 500, curioso: 600, avanzado: 900, experto: 1000 }[nivel]), DIRECTO(1), PLEGABLE(1), LIGERO(0.5, 8000),
+    { peso: 1.5, f: (a) => caseteListo(a.specs, r.cambio), si: (a) => (directo(a.specs) ? "trae casete" : "no necesita casete"), no: (a) => faltaCasete(a.specs, r.cambio) },
+  ];
+  const exigente = experimentado(r);
+  const xs: Rasgo[] = [
+    cifra("la pendiente máxima", 2, (a) => n(a.specs.max_grade_pct), { novato: 12, curioso: 16, avanzado: 20, experto: 25 }[nivel], (x) => `imita cuestas del ${coma(x)} %`, (x) => `imita cuestas menos duras (${coma(x)} %)`),
+    {
+      dato: "la precisión", peso: exigente ? 3 : 1, f: (a) => { const x = n(a.specs.accuracy_pct); return x === null ? null : x <= 1 ? 1 : x <= 2 ? 0.8 : x <= 2.5 ? 0.6 : 0.2; },
+      si: (a) => `mide tus vatios con un ±${coma(a.specs.accuracy_pct)} % de error`, no: (a) => `mide peor tus vatios (±${coma(a.specs.accuracy_pct)} %)`,
+    },
+    POTENCIA(1, { novato: 1000, curioso: 1500, avanzado: 2000, experto: 2200 }[nivel]), DIRECTO(1.5), PLEGABLE(0.5),
+    { dato: "con qué apps funciona", peso: 1, f: (a) => (Array.isArray(a.specs.apps) ? (a.specs.apps.includes("zwift") ? 1 : 0) : null), si: () => "funciona con Zwift", no: () => "la marca no nombra Zwift entre sus apps" },
+    { peso: 0.5, f: (a) => (typeof a.specs.needs_power_outlet === "boolean" ? (a.specs.needs_power_outlet ? 0 : 1) : null), si: () => "funciona sin enchufe", no: () => "hay que enchufarlo" },
+  ];
+  if (r.casete !== "si" || r.cambio === "sram-12" || r.cambio === "sram-13") xs.push({
+    dato: "si trae casete", peso: 2.5, f: (a) => caseteListo(a.specs, r.cambio),
+    si: (a) => (!directo(a.specs) ? "no necesita casete" : a.specs.comes_with === "zwift_cog" ? "trae Zwift Cog (no necesita casete)" : r.cambio && r.cambio !== "nose" ? "trae casete para tu cambio" : "trae casete"), no: (a) => faltaCasete(a.specs, r.cambio),
+  });
+  return xs;
+}
+/** Lo que hay que saber antes de comprar cada rodillo, según lo respondido */
+function avisoRodillo(s: S, r: RespuestasAcc): string | null {
+  if (r.uso === "equilibrio") return null;
+  const cog = s.comes_with === "zwift_cog";
+  const listo = r.casete === "si" ? 1 : caseteListo(s, r.cambio);
+  const noSabe = [r.cambio === "nose" && directo(s) && "el cambio", r.eje === "nose" && !incluye(s.axles) && "el eje"].filter(Boolean);
+  return [
+    listo === 0 ? "Al precio hay que sumarle un casete como el de tu bici." : listo === null ? "La marca no deja claro si trae un casete que te valga: compruébalo antes de comprar." : null,
+    cog ? "Trae un solo piñón: las marchas se cambian en la app, no en la bici." : null,
+    directo(s) && !cog && r.cambio === "shimano-12" ? "Si tu Shimano de 12 es de montaña, puede necesitar otro núcleo: míralo en la ficha." : null,
+    otroNucleo(s, r.cambio) ? "Los casetes SRAM XD y XDR necesitan otro núcleo, que se vende aparte: míralo en la ficha." : null,
+    r.uso === "apps" && !Array.isArray(s.apps) ? "La marca no publica con qué apps funciona: pregúntalo antes de comprar." : null,
+    noSabe.length ? `Antes de comprar, comprueba en la ficha que admite ${noSabe.join(" y ")} de tu bici.` : null,
+  ].filter(Boolean).join(" ") || null;
+}
+
 // ── Necesidades ──
 /** f: de 0 a 1 (null = no publicado); si: por qué encaja; no: qué pierde; dato: cómo se llama si la marca no lo publica */
 type Rasgo = { dato?: string; peso: number; f: (a: Accesorio) => number | null; si: (a: Accesorio) => string; no?: (a: Accesorio) => string };
@@ -195,6 +299,7 @@ function necesidades(tipo: TipoAcc, r: RespuestasAcc): Rasgo[] {
     );
     return xs;
   }
+  if (tipo === "rodillo") return necesidadesRodillo(r);
   const HORAS = (peso: number, luz: string) => cifra("las horas por modo", peso, (a) => horasUtiles(a, r), horas, (x) => `${coma(x)} h ${luz}`, (x) => `dura menos (${coma(x)} h ${luz})`);
   const DIA = (peso: number) => cifra("a cuánto se ve de día", peso, (a) => n(a.specs.daylight_visible_km), 1.6, (x) => `se ve de día a ${coma(x)} km`);
   const FRENO = (peso: number) => tiene(peso, (s) => s.brake_light, "luz de freno");
@@ -269,6 +374,8 @@ function candidatos(todos: Accesorio[], tipo: TipoAcc, r: RespuestasAcc): Acceso
     if (r.pantalla === "compacta") xs = siQuedan(xs, (a) => (pulgadas(a.specs) ?? 9) <= 2.6);
     return xs;
   }
+  if (tipo === "rodillo") return xs.filter(({ specs: s }) =>
+    (!r.uso || (r.uso === "equilibrio" ? s.trainer_type === "rodillo_libre" : s.trainer_type !== "rodillo_libre" && s.smart === (r.uso === "apps"))) && valeCambio(s, r.cambio) && valeEje(s, r.eje));
   if (tipo === "radar") {
     // Sin conexión publicada no consta que avise en ninguna pantalla. El pack de radar + faro ya trae la delantera
     xs = xs.filter((a) => Array.isArray(a.specs.connectivity) && (a.specs.position !== "combo" || !r.tipos.includes("delantera")) && (energiaDe(a.specs) !== "e-bike" || r.energia === "e-bike"));
@@ -287,7 +394,8 @@ function candidatos(todos: Accesorio[], tipo: TipoAcc, r: RespuestasAcc): Acceso
 /** Tramos de presupuesto, para todo junto: solo los que dan para algo */
 export function tramos(todos: Accesorio[], r: RespuestasAcc): (number | null)[] {
   const tiene = (t: TipoAcc) => r.tipos.includes(t);
-  const base = tiene("gps") ? (r.tipos.length > 1 ? [150, 300, 500, 800] : [50, 150, 300, 500])
+  const base = tiene("rodillo") ? (r.uso === "apps" ? [300, 500, 700, 1000] : [200, 300, 500])
+    : tiene("gps") ? (r.tipos.length > 1 ? [150, 300, 500, 800] : [50, 150, 300, 500])
     : tiene("radar") ? (tiene("delantera") ? [150, 300, 500] : [100, 200, 300])
     : tiene("delantera") ? (tiene("trasera") ? [60, 120, 250] : [50, 100, 200]) : [30, 60, 100];
   return [...base.filter((t) => recomendar(todos, { ...r, presupuesto: t }).length > 0), null];
@@ -307,7 +415,7 @@ const GASTA: Record<LevelKey, number> = { novato: 0.05, curioso: 0.08, avanzado:
 const AHORRO = 0.2;
 const RADAR_VALE = 0.6;
 /** Lo que propone el equilibrado si solo busca una cosa */
-const PAREJA: Record<TipoAcc, TipoAcc> = { gps: "radar", delantera: "trasera", trasera: "delantera", radar: "delantera" };
+const PAREJA: Partial<Record<TipoAcc, TipoAcc>> = { gps: "radar", delantera: "trasera", trasera: "delantera", radar: "delantera" };
 
 type Conjunto = { items: Puntuado[]; total: number; cumple: number };
 const suma = (xs: number[]) => xs.reduce((x, y) => x + y, 0);
@@ -345,7 +453,7 @@ function conjuntos(listas: Puntuado[][], tipos: TipoAcc[], r: RespuestasAcc, max
 const mismaMarca = (c: Conjunto) => c.items.length > 1 && new Set(c.items.map((x) => x.a.marcaSlug)).size === 1;
 const mejor = <T,>(xs: T[], f: (x: T) => number): T | undefined => xs.reduce<T | undefined>((m, x) => (m === undefined || f(x) > f(m) ? x : m), undefined);
 
-const juntar = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}`);
+const juntar = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${/^h?i(?!e)/i.test(xs.at(-1)!) ? "e" : "y"} ${xs.at(-1)}`);
 
 /** Por qué la primera es la primera (Edgar, 22-12: como «Cuál elegir» en los comparadores). Solo dice lo que enseñan las tarjetas */
 function motivoDe([uno, ...otras]: Opcion[], tipos: TipoAcc[], r: RespuestasAcc): string {
@@ -356,7 +464,7 @@ function motivoDe([uno, ...otras]: Opcion[], tipos: TipoAcc[], r: RespuestasAcc)
   const lider = otras.every((o) => nota(uno) >= nota(o)) ? "Es la opción que más cumple de lo que has pedido" : "Está entre las que más cumplen de lo que has pedido";
   const razones = juntar(uno.items.flatMap((x) => x.porque.slice(0, varios ? 1 : 3)));
   const frases = otras.map((o, k) => {
-    const quien = varios ? `La opción ${k + 2}` : `${tipos[0] === "gps" ? "El" : "La"} ${o.items[0].a.nombre}`;
+    const quien = varios ? `La opción ${k + 2}` : `${tipos[0] === "gps" || tipos[0] === "rodillo" ? "El" : "La"} ${o.items[0].a.nombre}`;
     const d = precio(uno) - precio(o);
     const peor = tipos.flatMap((t, i) => pierde(t, uno.items[i], o.items[i], r).slice(0, varios ? 1 : 2).map((x) => (varios ? `${TIPOS[t].label.toLowerCase()}, ${x}` : x))).slice(0, 2);
     const dinero = `${quien} cuesta ${d === 0 ? "lo mismo" : `${eurExacto(Math.abs(d))} ${d > 0 ? "menos" : "más"}`}`;
@@ -368,6 +476,7 @@ function motivoDe([uno, ...otras]: Opcion[], tipos: TipoAcc[], r: RespuestasAcc)
 }
 
 function avisoDe(items: Puntuado[], r: RespuestasAcc): string | null {
+  if (items[0].a.tipo === "rodillo") return avisoRodillo(items[0].a.specs, r);
   const radar = items.find((x) => x.a.tipo === "radar");
   if (!radar) return null;
   const gps = items.find((x) => x.a.tipo === "gps")?.a.marcaSlug ?? (r.llevas === "movil" || r.llevas === "nada" ? undefined : r.llevas);
@@ -403,15 +512,17 @@ export function recomendar(todos: Accesorio[], r: RespuestasAcc): Opcion[] {
   const base = deCasa(alta.length ? alta : cs);
   const techo = Math.max(...base.map((c) => c.total));
   // Para velocidad, km o cadencia, si dos cumplen igual, el más barato: un GPS de 650 € ahí no aporta nada
-  const gasta = tipos[0] === "gps" && !experimentado(r) && r.pide !== "rutas" ? -0.02 : GASTA[nivel];
+  // Lo mismo en rodillos, salvo avanzado y experto con apps
+  const barato = tipos[0] === "rodillo" ? !(experimentado(r) && r.uso === "apps") : tipos[0] === "gps" && !experimentado(r) && r.pide !== "rutas";
+  const gasta = barato ? -0.02 : GASTA[nivel];
   const uno = mejor(base, (c) => c.cumple + gasta * (c.total / techo) + (mismaMarca(c) ? 0.05 : 0))!;
 
   // 2. El equilibrado: gama media-alta, más barato que el primero, y con sitio para otra cosa
   const menos = (xs: Conjunto[]) => xs.filter((c) => c.total < uno.total && c.cumple >= MINIMO * uno.cumple && distinto(c, uno));
   let dos: Conjunto | undefined, extra = false;
   const altaDos = menos(alta).length ? menos(alta) : menos(cs);
-  if (tipos.length === 1) {
-    const t2 = PAREJA[tipos[0]];
+  const t2 = PAREJA[tipos[0]];
+  if (tipos.length === 1 && t2) {
     // Sin límite de precio, el tope es lo que cuesta el primero y un poco más
     const tope = Math.min(max, uno.total * 1.25);
     const otros = puntuar(t2, candidatos(todos, t2, { ...r, energia: r.energia ?? "bateria", tipos: [tipos[0], t2], presupuesto: tope / 100 }), r);
@@ -464,6 +575,9 @@ export const SPECS_GUIA = [
   "controls_radar", "controls_trainer", "daylight_visible_km", "ebike", "ebike_powered", "elevation_graph", "has_gps", "lumens_estimado", "lumens_max", "maps", "modes_table", "montaje",
   "multiband", "position", "positioning_type", "radar_range_m", "rerouting", "screen", "screen_size_in", "screen_touch", "screen_type", "sensors_supported",
   "structured_workouts", "tier_interno", "turn_by_turn", "water_rating",
+  // Rodillos
+  "accuracy_pct", "apps", "axles", "cassette_speeds", "comes_with", "drivetrains", "foldable", "max_grade_pct", "max_power_w", "needs_power_outlet", "resistance_type", "smart",
+  "trainer_type", "weight_kg",
 ];
 
 /** Un producto con solo lo que viaja al navegador */

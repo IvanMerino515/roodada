@@ -292,7 +292,7 @@ export default async function ProductoPage({ params }: PageProps<"/accesorio/[sl
           </ul>
           <p className="text-small">
             <Link href={camino[camino.length - 1].ruta} className="link">Ver todos los {fam.plural.toLowerCase()}</Link>
-            {p.familia !== "reloj" && p.familia !== "rodillo" && (
+            {p.familia !== "reloj" && (
               <>
                 {" · "}
                 <Link href="/guia" className="link">¿No sabes cuál? Te lo recomendamos</Link>
